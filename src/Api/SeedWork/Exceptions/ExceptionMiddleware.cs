@@ -12,6 +12,7 @@ using Application.RetailerPriceCollections;
 using Application.Offers;
 using Application.Proposals;
 using Application.Assets;
+using Application.Insurance;
 using Ardalis.GuardClauses;
 using Application.SeedWork.Exceptions;
 using FluentValidation;
@@ -27,6 +28,19 @@ internal sealed class ExceptionMiddleware(
         try
         {
             await next(context);
+        }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Sites.Insurance.EndpointMetadata>() is not null)
+        {
+            var status = ex.InnerException is BadHttpRequestException inner ? inner.StatusCode : ex.StatusCode;
+            context.Response.StatusCode = status;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                status,
+                title = status == StatusCodes.Status413PayloadTooLarge ? "The PDF exceeds 100 MiB." : "Invalid request.",
+                instance = context.Request.Path.Value,
+            }));
         }
         catch (ValidationException ex)
         {
@@ -248,6 +262,32 @@ internal sealed class ExceptionMiddleware(
                 status = StatusCodes.Status409Conflict,
                 title = "Proposal conflict",
                 detail = ex.Message,
+                instance = context.Request.Path.Value,
+            }));
+        }
+        catch (InsuranceConflictException ex)
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                status = StatusCodes.Status409Conflict,
+                title = "Insurance conflict",
+                detail = ex.Message,
+                instance = context.Request.Path.Value,
+            }));
+        }
+        catch (Exception ex) when (ex is InsuranceDocumentStorageException or InsuranceDocumentSaveException)
+        {
+            logger.LogWarning(ex, "The insurance document operation failed.");
+            var status = ex is InsuranceDocumentStorageException
+                ? StatusCodes.Status502BadGateway : StatusCodes.Status500InternalServerError;
+            context.Response.StatusCode = status;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                status,
+                title = ex.Message,
                 instance = context.Request.Path.Value,
             }));
         }

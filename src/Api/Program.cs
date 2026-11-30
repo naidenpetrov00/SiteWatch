@@ -1,4 +1,5 @@
 using Api;
+using Api.Endpoints.Sites;
 using Api.Logging;
 using Api.SeedWork.Extensions;
 using Application;
@@ -75,6 +76,7 @@ app.UseWhen(
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(Insurance.AuthorizeDocumentUploadAsync);
 app.MapHealthChecks("/healthz");
 app.MapEndpoints();
 
