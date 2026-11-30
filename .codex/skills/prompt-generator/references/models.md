@@ -1,6 +1,10 @@
 # Current Codex model and execution guide
 
-Use this reference to recommend a model and reasoning effort for the implementing agent. Base the choice on the task, current OpenAI guidance, and the models actually available in the active Codex runtime. Do not assume that API availability guarantees availability in every Codex plan, client, workspace, or rollout.
+Use this reference to recommend a model and reasoning effort for the implementing agent. Base the choice on the task, current OpenAI guidance, the models actually available in the active Codex runtime, and the local cost policy below. Do not assume that API availability guarantees availability in every Codex plan, client, workspace, or rollout.
+
+## Local cost policy
+
+Do not recommend or select any Astra model in generated prompts. Astra is intentionally excluded because its usage cost is too high for this workflow. Use the best available non-Astra model instead. A later user request may override this policy only when it explicitly asks to use Astra despite the additional cost.
 
 ## Current general-purpose models
 
@@ -9,11 +13,10 @@ OpenAI currently recommends these model families for ChatGPT Work and Codex:
 | Model | Model ID | Documented role | Recommend for |
 | --- | --- | --- | --- |
 | GPT-6.2 Sol | `gpt-6.2-sol` | Efficient everyday work | Default for most repository implementation, bug fixes, feature work, document drafting, and multistep workflows |
-| GPT-6.2 Astra | `gpt-6.2-astra` | Complex professional work | Demanding engineering, architecture, analysis, ambiguous projects, and quality-first work with meaningful tradeoffs |
 | GPT-6.1 Terra | `gpt-6.1-terra` | Visual reasoning and computer use | Tasks centered on screenshots, charts, browser or desktop navigation, precise computer use, or focused fixes grounded in visual evidence |
 | GPT-6 Luna | `gpt-6-luna` | Frequent, bounded tasks | Small edits, field extraction, routine triage, simple repeatable automations, and other clear high-volume work |
 
-For most Codex tasks, start with `gpt-6.2-sol`. Choose `gpt-6.2-astra` when complexity or required output quality warrants the stronger model. Prefer `gpt-6-luna` for small repeatable work and `gpt-6.1-terra` when visual reasoning or computer use is central.
+For most Codex tasks, start with `gpt-6.2-sol`. Increase its reasoning effort when complexity or required output quality warrants more work. Prefer `gpt-6-luna` for small repeatable work and `gpt-6.1-terra` when visual reasoning or computer use is central. The implementing chat may choose another non-Astra model exposed by the active runtime when current OpenAI documentation identifies it as a better fit.
 
 Availability, tools, reasoning settings, and usage limits vary by product and model version. Before recommending an exact ID:
 
@@ -26,9 +29,9 @@ Do not use a larger version number as a proxy for token usage or cost. Model cho
 
 ## Reasoning effort
 
-The current OpenAI model catalog documents these API reasoning efforts:
+The current OpenAI model catalog documents these API reasoning efforts for the locally allowed models:
 
-- `gpt-6.2-sol` and `gpt-6.2-astra`: `low`, `medium`, `high`, `xhigh`, and `max`.
+- `gpt-6.2-sol`: `low`, `medium`, `high`, `xhigh`, and `max`.
 - `gpt-6.1-terra` and `gpt-6-luna`: `none`, `low`, `medium`, `high`, `xhigh`, and `max`.
 
 Codex may expose a different subset or additional runtime-specific settings. Recommend only an effort supported by the selected model in the active runtime.
@@ -58,10 +61,11 @@ These are workflow controls, not model IDs or API reasoning parameters.
 - Small, clear, repeatable task: `gpt-6-luna` with `low`, Default Mode.
 - Visual or computer-use task: `gpt-6.1-terra` with `medium`, using the mode warranted by scope.
 - Typical repository task: `gpt-6.2-sol` with `medium`, Default Mode; use Plan Mode when dependencies, tradeoffs, or risk are meaningful.
-- Complex, ambiguous, or quality-critical task: `gpt-6.2-astra` with `high`, Plan Mode.
-- Long-running, multi-iteration objective: `gpt-6.2-astra` with `high`, Goal Mode.
+- Complex, ambiguous, or quality-critical task: `gpt-6.2-sol` with `high`, Plan Mode.
+- Planning and reviewing a feature: `gpt-6.2-sol` with `high`, Plan Mode for planning and Default Mode for the review pass.
+- Long-running, multi-iteration objective: `gpt-6.2-sol` with `high`, Goal Mode; use `xhigh` only when the task clearly justifies the extra usage.
 
-Treat these as starting points. The implementing chat must make the final selection from the active Codex model catalog using the task's modality, complexity, quality requirements, latency, cost sensitivity, and documented model strengths.
+Treat these as starting points. The implementing chat must make the final selection from the non-Astra models in the active Codex model catalog using the task's modality, complexity, quality requirements, latency, cost sensitivity, and documented model strengths.
 
 ## Sources
 
