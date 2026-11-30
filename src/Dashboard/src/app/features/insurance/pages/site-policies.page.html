@@ -1,0 +1,65 @@
+<a mat-button routerLink="/insurance/requests">Insurance Requests</a>
+<div class="insurance-heading">
+  <div>
+    <h1>Insurance Policies</h1>
+    @if (site.name(); as name) {
+      <p>{{ name }}</p>
+    }
+  </div>
+  @if (site.canManage() && !policies.isError()) {
+    <button mat-flat-button type="button" (click)="register()">Register policy</button>
+  }
+</div>
+
+@if (site.managedSites.isError()) {
+  <p class="insurance-message insurance-error" role="alert">The managed sites could not be loaded.</p>
+  <button mat-button type="button" (click)="site.managedSites.refetch()">Retry</button>
+}
+
+<mat-tab-group [selectedIndex]="index()" (selectedIndexChange)="index.set($event)" aria-label="Policy period">
+  @for (option of views; track option.value) {
+    <mat-tab [label]="option.label">
+      <ng-template matTabContent>
+        @if (view().value === option.value) {
+          <div class="insurance-section">
+            @if (policies.isPending()) {
+              <p role="status">Loading policies…</p>
+            } @else if (policies.isError()) {
+              <p class="insurance-message insurance-error" role="alert">{{ loadError() }}</p>
+              <button mat-stroked-button type="button" (click)="policies.refetch()">Retry</button>
+            } @else if (policies.data()?.length) {
+              <div class="insurance-table-wrapper">
+                <table class="insurance-table" [attr.aria-label]="option.label + ' insurance policies'">
+                  <thead>
+                    <tr>
+                      <th scope="col">Policy number</th>
+                      <th scope="col">Insurer</th>
+                      <th scope="col">Coverage</th>
+                      <th scope="col">Starts on</th>
+                      <th scope="col">Ends on</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (policy of policies.data() ?? []; track policy.id) {
+                      <tr>
+                        <td><a [routerLink]="[policy.id]">{{ policy.policyNumber }}</a></td>
+                        <td>{{ policy.insurer }}</td>
+                        <td>{{ coverageLabels[policy.coverage] }}</td>
+                        <td>{{ policy.startDate }}</td>
+                        <td>{{ policy.endDate }}</td>
+                        <td>{{ policy.state }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p>{{ option.empty }}</p>
+            }
+          </div>
+        }
+      </ng-template>
+    </mat-tab>
+  }
+</mat-tab-group>

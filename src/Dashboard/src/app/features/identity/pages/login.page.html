@@ -6,7 +6,7 @@
   >
     <header class="login-page__intro">
       <p class="login-page__eyebrow">SiteWatch dashboard</p>
-      <h1 id="sign-in-title" class="login-page__title">Sign in</h1>
+      <h1 id="sign-in-title" class="login-page__title">{{ insuranceOnly() ? 'Sign in to Insurance' : 'Sign in' }}</h1>
       <p id="sign-in-description" class="login-page__subtitle">
         Use your verified email address and password to continue.
       </p>
@@ -67,6 +67,11 @@
           >
             Sign in
           </button>
+          @if (insuranceOnly()) {
+            <a mat-button routerLink="/sign-in">Administrator sign-in</a>
+          } @else {
+            <a mat-button routerLink="/insurance/sign-in">Site managers: sign in to Insurance</a>
+          }
         </form>
       </mat-card-content>
     </mat-card>

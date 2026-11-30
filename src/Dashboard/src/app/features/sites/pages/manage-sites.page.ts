@@ -129,6 +129,11 @@ export class ManageSitesPage {
       id: 'view-offers',
       label: 'View Offers',
       ariaLabelAccessor: (site) => `View offers for Site ${site.numberId}`
+    },
+    {
+      id: 'view-insurance',
+      label: 'Insurance Policies',
+      ariaLabelAccessor: (site) => `View insurance policies for Site ${site.numberId}`
     }
   ];
   readonly pageSize = 50;
@@ -220,6 +225,11 @@ export class ManageSitesPage {
 
     if (event.action.id === 'view-offers') {
       await this.router.navigate(['/sites', event.row.id, 'offers']);
+      return;
+    }
+
+    if (event.action.id === 'view-insurance') {
+      await this.router.navigate(['/sites', event.row.id, 'insurance', 'policies']);
       return;
     }
 

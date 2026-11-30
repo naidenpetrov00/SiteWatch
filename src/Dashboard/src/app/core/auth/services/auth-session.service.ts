@@ -1,7 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { getTokenExpirationTime } from '../utils/jwt-token.utils';
+import { decodeJwtPayload, getTokenExpirationTime } from '../utils/jwt-token.utils';
 
 @Injectable({
   providedIn: 'root'
@@ -13,6 +13,16 @@ export class AuthSessionService {
 
   readonly accessToken = signal<string | null>(null);
   readonly isLoggedIn = signal(false);
+  private readonly claims = computed(() => {
+    const token = this.accessToken();
+    return token ? decodeJwtPayload(token) : null;
+  });
+  readonly userId = computed(() => {
+    const id = this.claims()?.['nameid'];
+    return typeof id === 'string' ? id : '';
+  });
+  readonly isAdministrator = computed(() => this.claims()?.['UserType'] === 'Administrator');
+  readonly isInsuranceOnly = computed(() => this.accessToken() !== null && !this.isAdministrator());
 
   constructor() {
     const token = this.readStoredToken();

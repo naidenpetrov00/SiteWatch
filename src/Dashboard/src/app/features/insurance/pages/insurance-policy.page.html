@@ -1,0 +1,71 @@
+<a mat-button [routerLink]="['/sites', siteId(), 'insurance', 'policies']">Site Insurance Policies</a>
+@if (error()) {
+  <p class="insurance-message insurance-error" role="alert">{{ error() }}</p>
+}
+@if (site.managedSites.isError()) {
+  <p class="insurance-message insurance-error" role="alert">The managed sites could not be loaded.</p>
+  <button mat-button type="button" (click)="site.managedSites.refetch()">Retry</button>
+}
+@if (policy.isPending()) {
+  <p role="status">Loading policy…</p>
+} @else if (policy.isError()) {
+  <p class="insurance-message insurance-error" role="alert">{{ loadError() }}</p>
+  <button mat-stroked-button type="button" (click)="refreshPolicy()" [disabled]="policy.isFetching()">Refresh policy</button>
+} @else if (policy.data(); as item) {
+  <div class="insurance-heading">
+    <div>
+      <h1>Policy {{ item.policyNumber }}</h1>
+      @if (site.name(); as name) {
+        <p>{{ name }}</p>
+      }
+    </div>
+    @if (canEdit()) {
+      <div class="insurance-actions">
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="edit(item)">Edit policy</button>
+        <button mat-button type="button" [disabled]="busy()" (click)="confirmVoid(voidConfirmation, item)">Void policy</button>
+      </div>
+    }
+  </div>
+  @if (refreshRequired()) {
+    <button mat-stroked-button type="button" (click)="refreshPolicy()" [disabled]="busy() || policy.isFetching()">
+      Refresh policy
+    </button>
+  }
+  <dl class="insurance-details">
+    <div><dt>Status</dt><dd>{{ item.state }}</dd></div>
+    <div><dt>Insurer</dt><dd>{{ item.insurer }}</dd></div>
+    <div><dt>Coverage</dt><dd>{{ coverageLabels[item.coverage] }}</dd></div>
+    <div><dt>Starts on</dt><dd>{{ item.startDate }}</dd></div>
+    <div><dt>Ends on</dt><dd>{{ item.endDate }}</dd></div>
+    @if (item.claimsPhone) {
+      <div><dt>Claims phone</dt><dd><a [href]="'tel:' + item.claimsPhone">{{ item.claimsPhone }}</a></dd></div>
+    }
+    @if (item.coverageDescription) {
+      <div><dt>Coverage description</dt><dd>{{ item.coverageDescription }}</dd></div>
+    }
+    @if (item.voidedAt) {
+      <div><dt>Voided on</dt><dd>{{ item.voidedAt | date:'medium' }}</dd></div>
+    }
+  </dl>
+  <section class="insurance-section" aria-label="Policy document">
+    <h2>Policy Document</h2>
+    @if (!item.hasDocument) {
+      <p>No PDF has been uploaded.</p>
+    }
+    @for (record of [item]; track record.id) {
+      <app-insurance-policy-pdf [siteId]="record.siteId" [policyId]="record.id"
+        [showUpload]="canEdit() && !busy()" [showDownload]="true" />
+    }
+  </section>
+}
+
+<ng-template #voidConfirmation let-policy>
+  <h2 mat-dialog-title>Void policy {{ policy.policyNumber }}?</h2>
+  <mat-dialog-content>
+    The policy and its PDF will remain in the site's history.
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>Cancel</button>
+    <button mat-flat-button type="button" [mat-dialog-close]="true">Void policy</button>
+  </mat-dialog-actions>
+</ng-template>
