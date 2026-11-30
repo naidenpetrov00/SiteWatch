@@ -133,6 +133,12 @@ public sealed class Insurance : EndpointGroupBase
             .Produces(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        dashboard.MapGet("/sites", (ISender sender, CancellationToken ct) =>
+                OkAsync(sender, new ListDashboardInsuranceSitesQuery(), ct))
+            .WithName("ListDashboardInsuranceSites")
+            .WithSummary("List sites where the current user can manage insurance")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
         dashboard.MapGet("/requests", ListDashboardRequests)
             .WithName("ListDashboardInsuranceRequests")
             .WithSummary("List the dashboard insurance request queue")

@@ -53,12 +53,12 @@ internal sealed class InsuranceAccess(IInsuranceStore store, IUser user, IIdenti
         return site;
     }
 
-    public async Task<IQueryable<Guid>> GetDashboardSiteIdsAsync(CancellationToken cancellationToken)
+    public async Task<IQueryable<Site>> GetDashboardSitesAsync(CancellationToken cancellationToken)
     {
         var userId = UserId;
         if (await identityService.IsInRoleAsync(userId, UserRoles.Administrator))
         {
-            return store.Sites.Select(site => site.Id);
+            return store.Sites;
         }
 
         var managedSites = store.Sites.Where(site => site.ManagerId == userId);
@@ -67,6 +67,6 @@ internal sealed class InsuranceAccess(IInsuranceStore store, IUser user, IIdenti
             throw new ForbiddenAccessException();
         }
 
-        return managedSites.Select(site => site.Id);
+        return managedSites;
     }
 }

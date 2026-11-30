@@ -78,5 +78,8 @@ public sealed record DashboardInsuranceRequestResponse(
     string? ClosedByUserId,
     InsuranceRequestResponse Request);
 
+/// <summary>A site where the current user can manage insurance.</summary>
+public sealed record DashboardInsuranceSiteResponse(Guid Id, int NumberId, string Name, string Address);
+
 /// <summary>An expiring policy and the name of its site.</summary>
 public sealed record ExpiringInsurancePolicyResponse(string SiteName, InsurancePolicyResponse Policy);

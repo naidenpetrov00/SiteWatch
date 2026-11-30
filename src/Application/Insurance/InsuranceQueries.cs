@@ -22,6 +22,8 @@ public sealed record GetDashboardInsuranceRequestQuery(Guid SiteId, Guid Request
 public sealed record ListDashboardInsuranceRequestsQuery(int PageIndex, int PageSize, Guid? SiteId, string? Status)
     : IRequest<PagedResult<DashboardInsuranceRequestResponse>>;
 
+public sealed record ListDashboardInsuranceSitesQuery : IRequest<IReadOnlyList<DashboardInsuranceSiteResponse>>;
+
 public sealed record ListExpiringInsurancePoliciesQuery(int PageIndex, int PageSize)
     : IRequest<PagedResult<ExpiringInsurancePolicyResponse>>;
 
@@ -32,6 +34,7 @@ internal sealed class InsuranceQueryHandler(IInsuranceStore store, InsuranceAcce
       IRequestHandler<GetClientInsuranceRequestQuery, InsuranceRequestResponse>,
       IRequestHandler<GetDashboardInsuranceRequestQuery, DashboardInsuranceRequestResponse>,
       IRequestHandler<ListDashboardInsuranceRequestsQuery, PagedResult<DashboardInsuranceRequestResponse>>,
+      IRequestHandler<ListDashboardInsuranceSitesQuery, IReadOnlyList<DashboardInsuranceSiteResponse>>,
       IRequestHandler<ListExpiringInsurancePoliciesQuery, PagedResult<ExpiringInsurancePolicyResponse>>
 {
     public async Task<IReadOnlyList<InsurancePolicyResponse>> Handle(
@@ -105,7 +108,8 @@ internal sealed class InsuranceQueryHandler(IInsuranceStore store, InsuranceAcce
         CancellationToken cancellationToken)
     {
         InsuranceValidation.ValidatePage(query.PageIndex, query.PageSize);
-        var siteIds = await access.GetDashboardSiteIdsAsync(cancellationToken);
+        var sites = await access.GetDashboardSitesAsync(cancellationToken);
+        var siteIds = sites.Select(site => site.Id);
         var source = store.Requests.AsNoTracking().Where(request => siteIds.Contains(request.SiteId));
         var filtered = query.SiteId is Guid siteId ? source.Where(request => request.SiteId == siteId) : source;
         if (query.Status is null)
@@ -141,12 +145,25 @@ internal sealed class InsuranceQueryHandler(IInsuranceStore store, InsuranceAcce
             totalCount);
     }
 
+    public async Task<IReadOnlyList<DashboardInsuranceSiteResponse>> Handle(
+        ListDashboardInsuranceSitesQuery query,
+        CancellationToken cancellationToken)
+    {
+        var sites = await access.GetDashboardSitesAsync(cancellationToken);
+        return await sites.AsNoTracking()
+            .OrderBy(site => site.Name.Value)
+            .ThenBy(site => site.Id)
+            .Select(site => new DashboardInsuranceSiteResponse(site.Id, site.NumberId, site.Name.Value, site.Address.Value))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<PagedResult<ExpiringInsurancePolicyResponse>> Handle(
         ListExpiringInsurancePoliciesQuery query,
         CancellationToken cancellationToken)
     {
         InsuranceValidation.ValidatePage(query.PageIndex, query.PageSize);
-        var siteIds = await access.GetDashboardSiteIdsAsync(cancellationToken);
+        var sites = await access.GetDashboardSitesAsync(cancellationToken);
+        var siteIds = sites.Select(site => site.Id);
         var today = Today;
         var through = today.AddDays(30);
         var expiring = store.Policies.AsNoTracking().Where(policy =>
