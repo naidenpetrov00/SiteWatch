@@ -1,0 +1,121 @@
+:host {
+  display: block;
+}
+
+app-data-table[hidden] {
+  display: none;
+}
+
+h1 {
+  margin: 0 0 1rem;
+}
+
+.insurance-section {
+  margin-block: 1.25rem;
+}
+
+.insurance-toolbar,
+.insurance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.insurance-toolbar {
+  margin-block: 1rem;
+  align-items: flex-start;
+}
+
+.insurance-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+
+.insurance-heading > h1,
+.insurance-heading > h2 {
+  margin: 0;
+}
+
+.insurance-fields,
+.insurance-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem 1rem;
+}
+
+.insurance-fields > *,
+.insurance-details > div {
+  min-width: 0;
+}
+
+.insurance-details {
+  margin-block: 1rem;
+}
+
+.insurance-details dt {
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 600;
+}
+
+.insurance-details dd {
+  margin: .2rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.insurance-message {
+  padding: .75rem 1rem;
+  border-radius: .75rem;
+  background: var(--mat-sys-surface-container);
+}
+
+.insurance-error {
+  color: var(--mat-sys-on-error-container);
+  background: var(--mat-sys-error-container);
+}
+
+.insurance-selection {
+  min-width: min(100%, 17rem);
+}
+
+.insurance-file-field {
+  display: grid;
+  gap: .5rem;
+  margin-block: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.insurance-full-width {
+  width: 100%;
+}
+
+.insurance-table-wrapper {
+  overflow-x: auto;
+}
+
+.insurance-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--mat-sys-surface);
+}
+
+.insurance-table th,
+.insurance-table td {
+  padding: .8rem 1rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  text-align: start;
+}
+
+.insurance-table th {
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--mat-sys-surface-container-low);
+}
+
+.insurance-section > :first-child {
+  margin-top: 0;
+}

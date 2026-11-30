@@ -1,11 +1,15 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json.Serialization;
 using Api.Services;
 using Application.Cameras.Streaming;
+using Application.Insurance;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using Ardalis.GuardClauses;
+using Domain.SeedWork.Enums;
 using Infrastructure.Cameras.Streaming;
+using Infrastructure.Insurance;
 using Infrastructure.SeedWork.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -25,6 +29,12 @@ public static class DependencyInjection
     )
     {
         builder.Services.AddOpenApi();
+        builder.Services.ConfigureHttpJsonOptions(options =>
+        {
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsuranceCoverage>(allowIntegerValues: false));
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsuranceRequestStatus>(allowIntegerValues: false));
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsurancePolicyState>(allowIntegerValues: false));
+        });
         builder.Services.AddHealthChecks();
 
         var dataProtection = builder.Services
@@ -75,6 +85,7 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(5))
             .RedactLoggedHeaders(["Authorization"]);
         builder.Services.AddHostedService<RetailerPriceCollectionHostedService>();
+        builder.Services.AddHostedService<InsuranceDocumentCleanupWorker>();
         builder.Services.AddSingleton<
             IInvoiceFileAccessTicketService,
             InvoiceFileAccessTicketService>();

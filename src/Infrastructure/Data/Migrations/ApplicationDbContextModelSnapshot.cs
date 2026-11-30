@@ -3050,6 +3050,200 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("SiteImages");
                 });
 
+            modelBuilder.Entity("Domain.Entities.SiteInsurancePolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClaimsPhone")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Coverage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("CoverageDescription")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid?>("DocumentBlobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DocumentFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Insurer")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastModifiedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("PolicyNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("VoidedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentBlobId")
+                        .IsUnique()
+                        .HasFilter("[DocumentBlobId] IS NOT NULL");
+
+                    b.HasIndex("EndDate", "Id")
+                        .HasFilter("[VoidedAt] IS NULL");
+
+                    b.HasIndex("SiteId", "StartDate");
+
+                    b.ToTable("SiteInsurancePolicies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SiteInsurancePolicies_Document", "([DocumentBlobId] IS NULL AND [DocumentFileName] IS NULL) OR ([DocumentBlobId] IS NOT NULL AND [DocumentFileName] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SiteInsurancePolicies_Period", "[StartDate] <= [EndDate]");
+
+                            t.HasCheckConstraint("CK_SiteInsurancePolicies_VoidAudit", "([VoidedAt] IS NULL AND [VoidedByUserId] IS NULL) OR ([VoidedAt] IS NOT NULL AND [VoidedByUserId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.SiteInsuranceRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ContactPhone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Coverage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastModifiedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("RenewalOfPolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResultPolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SiteAddress")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("SubmittedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("TakenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TakenByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResultPolicyId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SiteInsuranceRequests_ResultPolicyId")
+                        .HasFilter("[ResultPolicyId] IS NOT NULL");
+
+                    b.HasIndex("SiteId", "RenewalOfPolicyId");
+
+                    b.HasIndex("SiteId", "ResultPolicyId");
+
+                    b.HasIndex("SiteId", "Status", "Created");
+
+                    b.HasIndex("SiteId", "SubmittedByUserId", "Created");
+
+                    b.ToTable("SiteInsuranceRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SiteInsuranceRequests_Renewal", "[RenewalOfPolicyId] IS NULL OR [ResultPolicyId] IS NULL OR [RenewalOfPolicyId] <> [ResultPolicyId]");
+
+                            t.HasCheckConstraint("CK_SiteInsuranceRequests_Result", "([Status] = N'PolicyIssued' AND [ResultPolicyId] IS NOT NULL) OR ([Status] <> N'PolicyIssued' AND [ResultPolicyId] IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.SitePayment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3153,6 +3347,21 @@ namespace Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("RetailerPriceCollectionWorkerLeases", (string)null);
+                });
+
+            modelBuilder.Entity("Infrastructure.Insurance.InsuranceDocumentCleanup", b =>
+                {
+                    b.Property<Guid>("BlobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("BlobId");
+
+                    b.HasIndex("NextAttemptAt", "BlobId");
+
+                    b.ToTable("InsuranceDocumentCleanups", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -4118,6 +4327,42 @@ namespace Infrastructure.Data.Migrations
                         .HasForeignKey("SiteId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("Domain.Entities.SiteInsurancePolicy", b =>
+                {
+                    b.HasOne("Domain.Entities.Site", "Site")
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("Domain.Entities.SiteInsuranceRequest", b =>
+                {
+                    b.HasOne("Domain.Entities.Site", "Site")
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.SiteInsurancePolicy", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId", "RenewalOfPolicyId")
+                        .HasPrincipalKey("SiteId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.SiteInsurancePolicy", "ResultPolicy")
+                        .WithMany()
+                        .HasForeignKey("SiteId", "ResultPolicyId")
+                        .HasPrincipalKey("SiteId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ResultPolicy");
 
                     b.Navigation("Site");
                 });

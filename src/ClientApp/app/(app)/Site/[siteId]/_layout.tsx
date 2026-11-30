@@ -26,6 +26,7 @@ export default function SiteLayout() {
       <Stack.Screen name="Images" />
       <Stack.Screen name="Videos" />
       <Stack.Screen name="Invoices" />
+      <Stack.Screen name="Insurance" />
       <Stack.Screen name="Issues" />
       <Stack.Screen name="Proposals" />
       <Stack.Screen

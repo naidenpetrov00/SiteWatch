@@ -11,6 +11,7 @@ public sealed record BlobContainerName
     public static BlobContainerName Files { get; } = new("files");
     public static BlobContainerName Invoices { get; } = new("invoices");
     public static BlobContainerName Proposals { get; } = new("proposals");
+    public static BlobContainerName InsuranceDocuments { get; } = new("insurance-documents");
 
     public override string ToString() => Value;
 }

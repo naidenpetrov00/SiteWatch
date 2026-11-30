@@ -1,38 +1,42 @@
 <section class="data-table" [attr.aria-label]="tableLabel()">
   <div class="data-table__header">
     <div>
-      <p class="data-table__eyebrow">{{ tableEyebrow() }}</p>
+      @if (tableEyebrow()) {
+        <p class="data-table__eyebrow">{{ tableEyebrow() }}</p>
+      }
       <h2 class="data-table__title">{{ tableLabel() }}</h2>
       <p class="data-table__summary">
         Showing {{ filteredRowsCount() }} of {{ overallRowsCount() }} records
       </p>
     </div>
 
-    <div class="data-table__actions">
-      <app-action-button label="Clear filters" (clicked)="clearFilters()"></app-action-button>
+    @if (showFilterControls()) {
+      <div class="data-table__actions">
+        <app-action-button label="Clear filters" (clicked)="clearFilters()"></app-action-button>
 
-      @if (filterApplyMode() === 'search') {
-        <app-action-button
-          label="Search"
-          variant="primary"
-          [disabled]="!hasPendingFilterChanges()"
-          (clicked)="applySearchFilters()"
-        ></app-action-button>
-      }
+        @if (filterApplyMode() === 'search') {
+          <app-action-button
+            label="Search"
+            variant="primary"
+            [disabled]="!hasPendingFilterChanges()"
+            (clicked)="applySearchFilters()"
+          ></app-action-button>
+        }
 
-      <button
-        mat-button
-        type="button"
-        class="data-table__toggle-button"
-        [attr.aria-expanded]="filtersVisible()"
-        (click)="toggleFiltersVisibility()"
-      >
-        {{ filtersVisible() ? 'Hide filters' : 'Show filters' }}
-      </button>
-    </div>
+        <button
+          mat-button
+          type="button"
+          class="data-table__toggle-button"
+          [attr.aria-expanded]="filtersVisible()"
+          (click)="toggleFiltersVisibility()"
+        >
+          {{ filtersVisible() ? 'Hide filters' : 'Show filters' }}
+        </button>
+      </div>
+    }
   </div>
 
-  @if (filtersVisible() && filterableColumns().length > 0) {
+  @if (showFilterControls() && filtersVisible() && filterableColumns().length > 0) {
     <div class="data-table__filters" aria-label="Column filters">
       @for (column of filterableColumns(); track column.key) {
         <mat-form-field
@@ -194,9 +198,11 @@
   </div>
 
   <div class="data-table__footer">
-    <div class="data-table__footer-actions">
-      <app-action-button label="Export" (clicked)="onExportClick()"></app-action-button>
-    </div>
+    @if (showExport()) {
+      <div class="data-table__footer-actions">
+        <app-action-button label="Export" (clicked)="onExportClick()"></app-action-button>
+      </div>
+    }
 
     <mat-paginator
       [length]="filteredRowsCount()"

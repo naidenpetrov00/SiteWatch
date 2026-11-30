@@ -1,0 +1,103 @@
+<app-dialog-shell title="Insurance Request" [subtitle]="requestQuery.data()?.siteName ?? null"
+  [closeDisabled]="busy()">
+  @if (error()) {
+    <p class="insurance-message insurance-error" role="alert">{{ error() }}</p>
+  }
+  @if (requestQuery.isError()) {
+    <p class="insurance-message insurance-error" role="alert">{{ loadError() }}</p>
+  }
+  @if (refreshRequired() || requestQuery.isError()) {
+    <button mat-stroked-button type="button" [disabled]="busy() || requestQuery.isFetching()"
+      (click)="refreshRequest()">Refresh request</button>
+  }
+  @if (requestQuery.isPending()) {
+    <p role="status">Loading request…</p>
+  } @else if (!requestQuery.isError() && request(); as item) {
+    <dl class="insurance-details">
+      <div><dt>Status</dt><dd>{{ statusLabels[item.status] }}</dd></div>
+      <div><dt>Submitted</dt><dd>{{ item.submittedAt | date:'medium' }}</dd></div>
+      <div><dt>Address at submission</dt><dd>{{ item.siteAddress }}</dd></div>
+      <div><dt>Contact phone</dt><dd><a [href]="'tel:' + item.contactPhone">{{ item.contactPhone }}</a></dd></div>
+      <div><dt>Requested coverage</dt><dd>{{ coverageLabels[item.coverage] }}</dd></div>
+      @if (item.note) {
+        <div><dt>Client note</dt><dd>{{ item.note }}</dd></div>
+      }
+      @if (item.renewalOfPolicyId; as originalId) {
+        <div>
+          <dt>Policy to renew</dt>
+          <dd>
+            <a [routerLink]="['/sites', data.siteId, 'insurance', 'policies', originalId]" mat-dialog-close>
+              @if (renewal.data(); as policy) {
+                {{ policy.insurer }} · {{ policy.policyNumber }}
+              } @else {
+                View existing policy
+              }
+            </a>
+            @if (renewal.data(); as policy) {
+              <div>{{ policy.startDate }} – {{ policy.endDate }}</div>
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+
+    @if (item.status === 'Submitted') {
+      <button mat-flat-button type="button" (click)="takeRequest()" [disabled]="busy() || refreshRequired()">
+        Take request
+      </button>
+    } @else if (item.status === 'InProgress') {
+      <div class="insurance-actions">
+        <button mat-stroked-button type="button" [disabled]="busy() || refreshRequired()"
+          (click)="mode.set('existing')">Link an existing policy</button>
+        <button mat-stroked-button type="button" [disabled]="busy() || refreshRequired()"
+          (click)="mode.set('new')">Register a new policy</button>
+        <button mat-button type="button" [disabled]="busy() || refreshRequired()"
+          (click)="closeWithoutPolicy()">Close without a policy</button>
+      </div>
+      @if (mode() === 'existing') {
+        <section class="insurance-section">
+          @if (candidates.isError()) {
+            <p class="insurance-message insurance-error" role="alert">{{ candidatesError() }}</p>
+            <button mat-stroked-button type="button" (click)="candidates.refetch()">Retry</button>
+          } @else if (candidates.isPending()) {
+            <p role="status">Loading policies…</p>
+          } @else if (availablePolicies().length) {
+            <mat-form-field appearance="outline" class="insurance-full-width">
+              <mat-label>Issued policy</mat-label>
+              <select matNativeControl [value]="selectedPolicyId()" (change)="selectExistingPolicy($event)"
+                [disabled]="busy() || refreshRequired()">
+                <option value="">Select a policy</option>
+                @for (policy of availablePolicies(); track policy.id) {
+                  <option [value]="policy.id">
+                    {{ policy.insurer }} · {{ policy.policyNumber }} · {{ policy.startDate }} – {{ policy.endDate }}
+                  </option>
+                }
+              </select>
+            </mat-form-field>
+            <button mat-flat-button type="button" [disabled]="busy() || refreshRequired() || !selectedPolicyId()"
+              (click)="useExistingPolicy()">Close with selected policy</button>
+          } @else {
+            <p>No matching policies for this site. You can register a new policy.</p>
+          }
+        </section>
+      } @else if (mode() === 'new') {
+        <section class="insurance-section" aria-label="New insurance policy">
+          <app-insurance-policy-form [initialCoverage]="item.coverage" [allowPdf]="true"
+            [busy]="busy()" [blocked]="refreshRequired()" submitLabel="Close with new policy"
+            (saved)="useNewPolicy($event)" />
+        </section>
+      }
+    }
+  }
+  @if ((!requestQuery.isError() || savedPolicyId()) && resultPolicyId(); as policyId) {
+    <div class="insurance-message" role="status">
+      {{ request()?.resultPolicyState === 'Voided' ? 'The issued policy has been voided.' : 'The issued policy is registered.' }}
+      <a [routerLink]="['/sites', data.siteId, 'insurance', 'policies', policyId]" mat-dialog-close>
+        Open issued policy
+      </a>
+    </div>
+  }
+  @if (uploadTarget(); as target) {
+    <app-insurance-policy-pdf [siteId]="data.siteId" [policyId]="target.policyId" [initialFile]="target.file" />
+  }
+</app-dialog-shell>

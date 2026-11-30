@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using Application.Insurance;
 using Application.SeedWork.Behaviours;
 using FluentValidation;
 using MediatR;
@@ -13,6 +14,7 @@ public static class DependencyInjection
         var assembly = Assembly.GetCallingAssembly();
 
         services.AddLogging();
+        services.AddScoped<InsuranceAccess>();
 
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         services.AddAutoMapper(cfg => { }, Assembly.GetExecutingAssembly());

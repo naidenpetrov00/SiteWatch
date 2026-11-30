@@ -1,11 +1,17 @@
 <div class="dashboard-shell">
   <mat-toolbar class="dashboard-shell__toolbar" color="primary">
-    <a class="dashboard-shell__brand" routerLink="/" aria-label="SiteWatch dashboard home">
+    <a class="dashboard-shell__brand" [routerLink]="insuranceOnly() ? '/insurance' : '/'" aria-label="SiteWatch dashboard home">
       <span class="dashboard-shell__brand-mark">SW</span>
       <span class="dashboard-shell__brand-text">SiteWatch Dashboard</span>
     </a>
 
     <nav class="dashboard-shell__nav" aria-label="Dashboard navigation" cdkMenuBar>
+      @if (insuranceOnly()) {
+        <a cdkMenuItem mat-button class="dashboard-shell__nav-button"
+          routerLink="/insurance" routerLinkActive="dashboard-shell__nav-button--active">
+          Insurance
+        </a>
+      } @else {
       <button
         cdkMenuItem
         mat-button
@@ -43,6 +49,7 @@
         <span class="dashboard-shell__nav-label">Administration</span>
         <mat-icon>expand_more</mat-icon>
       </button>
+      }
     </nav>
 
     <button
@@ -97,6 +104,14 @@
         [routerLinkActiveOptions]="{ exact: true }"
       >
         Manage Issues
+      </a>
+      <a
+        cdkMenuItem
+        class="dashboard-shell__menu-item"
+        routerLink="/insurance"
+        routerLinkActive="dashboard-shell__menu-item--active"
+      >
+        Insurance
       </a>
     </div>
   </ng-template>
