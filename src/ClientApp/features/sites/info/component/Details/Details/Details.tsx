@@ -28,6 +28,7 @@ const detailCards: DetailsCardItem[] = [
     allowedRoles: ACCESS_POLICIES.siteInvoices,
   },
   { label: "Files", value: "View", helper: "Files", path: "Files" },
+  { label: "Insurance", value: "View", helper: "Policies", path: "Insurance" },
   { label: "Issues", value: "View", helper: "View and manage", path: "Issues" },
   { label: "Proposals", value: "View", helper: "Offers awaiting you", path: "Proposals" },
   {

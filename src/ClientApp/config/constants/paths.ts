@@ -43,6 +43,16 @@ export const paths = {
         getFileAccess: (siteId: string, invoiceId: string) =>
             `/invoices/site/${siteId}/${invoiceId}/file-access`,
     },
+    insurance: {
+        policies: (siteId: string) => `/sites/${siteId}/insurance/policies`,
+        policy: (siteId: string, policyId: string) =>
+            `/sites/${siteId}/insurance/policies/${policyId}`,
+        document: (siteId: string, policyId: string) =>
+            `/sites/${siteId}/insurance/policies/${policyId}/document`,
+        requests: (siteId: string) => `/client/sites/${siteId}/insurance/requests`,
+        request: (siteId: string, requestId: string) =>
+            `/client/sites/${siteId}/insurance/requests/${requestId}`,
+    },
     issues: {
         create: "/issues",
         getById: (issueId: string) => `/issues/${issueId}`,

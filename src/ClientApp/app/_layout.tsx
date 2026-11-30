@@ -3,6 +3,7 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import { useNavigationContainerRef } from "expo-router";
 
 import AppProvider from "@/components/app/provider";
+import { cleanUpInsurancePdfs } from "@/features/sites/insurance/document";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Stack } from "expo-router";
 import { useAuth } from "@/store/auth_context";
@@ -14,6 +15,10 @@ const RootLayout = () => {
   const navigationRef = useNavigationContainerRef();
 
   useReactNavigationDevTools(navigationRef);
+  useEffect(() => {
+    void cleanUpInsurancePdfs();
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AppProvider>
