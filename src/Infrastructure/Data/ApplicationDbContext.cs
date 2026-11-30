@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using Application.SeedWork.Interfaces;
 using Domain.Entities;
+using Infrastructure.Insurance;
 using Infrastructure.SeedWork.Extension;
 using MediatR;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -69,6 +70,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         Set<ProposalActivitySection>();
     public DbSet<ProposalProductLine> ProposalProductLines => Set<ProposalProductLine>();
     public DbSet<ProposalDocument> ProposalDocuments => Set<ProposalDocument>();
+    public DbSet<SiteInsurancePolicy> SiteInsurancePolicies => Set<SiteInsurancePolicy>();
+    public DbSet<SiteInsuranceRequest> SiteInsuranceRequests => Set<SiteInsuranceRequest>();
+    internal DbSet<InsuranceDocumentCleanup> InsuranceDocumentCleanups => Set<InsuranceDocumentCleanup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

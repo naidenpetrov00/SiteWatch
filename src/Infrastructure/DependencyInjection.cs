@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using Application.Insurance;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using Ardalis.GuardClauses;
@@ -13,6 +14,7 @@ using Infrastructure.Invoices.Services;
 using Infrastructure.Issues.Services;
 using Infrastructure.Issues.Storage;
 using Infrastructure.Identity.Services;
+using Infrastructure.Insurance;
 using Infrastructure.Persons.Services;
 using Infrastructure.Products.Services;
 using Infrastructure.Retailers.Services;
@@ -91,6 +93,8 @@ public static class DependencyInjection
         services.AddScoped<IIssueService, IssueService>();
         services.AddScoped<IssueAttachmentBlobStorage>();
         services.AddScoped<IIssueAttachmentService, IssueAttachmentService>();
+        services.AddScoped<IInsuranceStore, InsuranceStore>();
+        services.AddScoped<IInsuranceDocumentStorage, InsuranceDocumentStorage>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ISiteService, SiteService>();
         services.AddScoped<ICameraService, CameraService>();

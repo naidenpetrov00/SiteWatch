@@ -73,6 +73,33 @@ export class IdentityAuthService {
     }
   }
 
+  async signInToInsurance(email: string, password: string): Promise<AuthResult> {
+    try {
+      const response = await firstValueFrom(this.http.post<DashboardSignInResponse>(
+        buildApiUrl('/identity/signIn'), { email, password },
+        { context: this.createPublicRequestContext() }
+      ));
+      const result = mapDashboardSignInResult(response);
+      if (!result.succeeded || !response.token) return result;
+
+      // Insurance returns an empty queue for an authorized manager whose sites have no requests.
+      await firstValueFrom(this.http.get(buildApiUrl('/dashboard/insurance/requests'), {
+        params: { pageSize: 1 },
+        context: this.createPublicRequestContext(),
+        headers: { Authorization: `Bearer ${response.token}` }
+      }));
+      this.setSession(response.token);
+      return result;
+    } catch (error) {
+      this.authSession.clearSession();
+      if (error instanceof HttpErrorResponse && error.status === 403) {
+        return { succeeded: false, errors: ['This account has no access to manage site insurance.'] };
+      }
+
+      return { succeeded: false, errors: mapAuthErrors(error instanceof HttpErrorResponse ? error.error : error) };
+    }
+  }
+
   logIn(token?: string): void {
     if (token) {
       this.authSession.setSession(token);

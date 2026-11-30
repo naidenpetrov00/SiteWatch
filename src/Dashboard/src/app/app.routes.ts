@@ -1,9 +1,18 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './features/identity/guards/auth.guard';
+import { dashboardAccessGuard } from './features/identity/guards/dashboard-access.guard';
 import { guestGuard } from './features/identity/guards/guest.guard';
 
 export const routes: Routes = [
+  {
+    path: 'insurance/sign-in',
+    title: 'Insurance Sign In',
+    data: { insuranceOnly: true },
+    canMatch: [guestGuard],
+    loadComponent: () =>
+      import('./features/identity/pages/login.page').then((m) => m.LoginPage)
+  },
   {
     path: 'sign-in',
     title: 'Sign In',
@@ -15,6 +24,7 @@ export const routes: Routes = [
   },
   {
     canMatch: [authGuard],
+    canActivateChild: [dashboardAccessGuard],
     path: '',
     loadComponent: () =>
       import('./features/dashboard/layout/dashboard-shell.component').then(
@@ -51,6 +61,18 @@ export const routes: Routes = [
           import('./features/sites/pages/manage-sites.page').then(
             (m) => m.ManageSitesPage
           )
+      },
+      {
+        path: 'insurance',
+        data: { insurance: true },
+        loadChildren: () =>
+          import('./features/insurance/insurance.routes').then((m) => m.INSURANCE_ROUTES)
+      },
+      {
+        path: 'sites/:siteId/insurance',
+        data: { insurance: true },
+        loadChildren: () =>
+          import('./features/insurance/insurance.routes').then((m) => m.SITE_INSURANCE_ROUTES)
       },
       {
         path: 'sites/:siteId/proposals/:proposalId',

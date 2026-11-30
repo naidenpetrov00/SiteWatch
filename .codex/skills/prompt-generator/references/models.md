@@ -1,65 +1,77 @@
-# GPT-5.6 model and Codex execution guide
+# Current Codex model and execution guide
 
-Use this catalog for task recommendations. It intentionally covers GPT-5.6 only; do not recommend or add GPT-6 models unless this reference is explicitly expanded.
+Use this reference to recommend a model and reasoning effort for the implementing agent. Base the choice on the task, current OpenAI guidance, the models actually available in the active Codex runtime, and the local cost policy below. Do not assume that API availability guarantees availability in every Codex plan, client, workspace, or rollout.
 
-## GPT-5.6 models
+## Local cost policy
 
-All GPT-5.6 models accept text and image input and produce text. They have a 1,050,000-token context window, a 128,000-token maximum output, and a February 16, 2026 knowledge cutoff. In the API, `gpt-5.6` is an alias for `gpt-5.6-sol`.
+Do not recommend or select any Astra model in generated prompts. Astra is intentionally excluded because its usage cost is too high for this workflow. Use the best available non-Astra model instead. A later user request may override this policy only when it explicitly asks to use Astra despite the additional cost.
 
-| Model | Model ID | Use for | Tradeoff |
+## Current general-purpose models
+
+OpenAI currently recommends these model families for ChatGPT Work and Codex:
+
+| Model | Model ID | Documented role | Recommend for |
 | --- | --- | --- | --- |
-| Sol | `gpt-5.6-sol` | Difficult architecture, ambiguous cross-system work, complex debugging, security-sensitive work, and quality-first reviews | Strongest and most expensive GPT-5.6 tier |
-| Terra | `gpt-5.6-terra` | Typical repository implementation, review, refactoring, and multi-file work using established patterns | Balanced capability, latency, and cost |
-| Luna | `gpt-5.6-luna` | Clear, localized, repeatable, high-volume, or mechanical work | Fastest and lowest-cost tier; less suitable for ambiguity |
+| GPT-6.2 Sol | `gpt-6.2-sol` | Efficient everyday work | Default for most repository implementation, bug fixes, feature work, document drafting, and multistep workflows |
+| GPT-6.1 Terra | `gpt-6.1-terra` | Visual reasoning and computer use | Tasks centered on screenshots, charts, browser or desktop navigation, precise computer use, or focused fixes grounded in visual evidence |
+| GPT-6 Luna | `gpt-6-luna` | Frequent, bounded tasks | Small edits, field extraction, routine triage, simple repeatable automations, and other clear high-volume work |
 
-Model availability in Codex depends on the plan, client, workspace configuration, and rollout. The API model IDs and capabilities do not by themselves guarantee Codex availability.
+For most Codex tasks, start with `gpt-6.2-sol`. Increase its reasoning effort when complexity or required output quality warrants more work. Prefer `gpt-6-luna` for small repeatable work and `gpt-6.1-terra` when visual reasoning or computer use is central. The implementing chat may choose another non-Astra model exposed by the active runtime when current OpenAI documentation identifies it as a better fit.
 
-## Reasoning
+Availability, tools, reasoning settings, and usage limits vary by product and model version. Before recommending an exact ID:
 
-GPT-5.6 supports these API reasoning efforts: `none`, `low`, `medium`, `high`, `xhigh`, and `max`. `medium` is the default when omitted, in both reasoning modes.
+1. Use the current runtime model catalog when it is supplied by Codex.
+2. Choose the best available model whose documented role matches the task.
+3. Never recommend a model that the current runtime marks unavailable or unsupported.
+4. When availability is unknown, use the documented default and tell the implementing agent to confirm it is selectable.
+
+Do not use a larger version number as a proxy for token usage or cost. Model choice, input size, output size, reasoning effort, tool calls, and iteration count all affect usage. Select the lightest model and effort likely to meet the task's quality bar.
+
+## Reasoning effort
+
+The current OpenAI model catalog documents these API reasoning efforts for the locally allowed models:
+
+- `gpt-6.2-sol`: `low`, `medium`, `high`, `xhigh`, and `max`.
+- `gpt-6.1-terra` and `gpt-6-luna`: `none`, `low`, `medium`, `high`, `xhigh`, and `max`.
+
+Codex may expose a different subset or additional runtime-specific settings. Recommend only an effort supported by the selected model in the active runtime.
 
 | Effort | Recommend for |
 | --- | --- |
-| `none` | Latency-critical classification, retrieval, or purely mechanical work with no multi-step reasoning or chained tool use |
-| `low` | Well-scoped work where speed matters, including light planning, search, or tool use |
-| `medium` | Default balanced choice for implementation, research, and work that needs planning or judgment |
-| `high` | Difficult debugging, deep planning, complex agentic work, or high-value tasks |
-| `xhigh` | Long-running, deeply investigative, security-review, or complex coding tasks when evaluation shows a benefit |
-| `max` | The hardest quality-first tasks; compare with `xhigh` before making it the default |
+| `none` | Purely mechanical or latency-critical work when the selected model and runtime support it |
+| `low` | Clear, bounded edits, extraction, routine triage, and straightforward execution |
+| `medium` | Default for ordinary implementation, debugging, feature work, and tasks needing balanced judgment |
+| `high` | Difficult debugging, architecture, security-sensitive work, or complex planning |
+| `xhigh` | Open-ended, deeply investigative, or multistep work that must weigh tradeoffs and revise its approach |
+| `max` | Exceptional quality-first tasks where the expected benefit justifies the highest latency and token use |
 
-Start at the lowest effort likely to meet the task's quality bar; increase it only when complexity, risk, or evaluation evidence justifies the extra latency and token use.
-
-## Reasoning mode and continuity
-
-- The Responses API has independent `reasoning.mode` and `reasoning.effort` controls. Use `standard` by default.
-- Use `reasoning.mode: "pro"` for difficult, high-value tasks where a reliability gain is worth higher latency and token usage. Keep the chosen model and effort; do not switch to a separate “Pro” model ID.
-- GPT-5.6 defaults `reasoning.context` to `all_turns`, allowing available prior reasoning to inform later turns. Use it when the goal, assumptions, and priorities remain stable; choose `current_turn` when earlier reasoning no longer applies.
-- For multi-turn tool workflows, prefer the Responses API and continue with `previous_response_id` so available reasoning can be reused. Reasoning can be reused within the GPT-5.6 family, not across model families.
+Start at the lowest effort likely to satisfy the request. Increase effort for complexity, ambiguity, risk, or evaluation evidence—not merely because a stronger setting exists.
 
 ## Codex execution modes
 
-These are Codex workflow controls, not API reasoning parameters.
+These are workflow controls, not model IDs or API reasoning parameters.
 
-- **Default Mode:** Use for small, self-contained work that can be safely completed in one focused pass.
-- **Plan Mode:** Ask Codex to propose the implementation path before making changes. Use for underspecified, risky, or multi-system work where the boundaries and approach need review.
-- **Goal Mode:** Set a durable outcome for work expected to span multiple iterations or turns. A goal preserves what must be true at completion while Codex works through implementation, verification, review feedback, and cleanup.
-- Do not recommend Plan Mode and Goal Mode together. Use Plan Mode first for a risky change; after the plan is accepted, create a Goal only if sustained follow-through is needed.
-- **Ultra, where available:** This is a Codex execution option rather than an API `reasoning.effort`. It uses subagents for independent workstreams. Recommend it only when the task divides cleanly into meaningful parallel parts; most tasks do not need it.
+- **Default Mode:** Use for small, self-contained work that can be completed safely in one focused pass.
+- **Plan Mode:** Use for bounded work with multiple dependent steps, affected layers, meaningful tradeoffs, or material risk that benefits from reviewing the approach before implementation.
+- **Goal Mode:** Use for a sustained outcome likely to require several iterations or turns while preserving a stable completion objective.
+- Do not recommend Plan Mode and Goal Mode together. Use Plan Mode for deciding a risky approach; use Goal Mode when the accepted outcome needs sustained follow-through.
 
 ## Selection defaults for generated prompts
 
-- Small, clear, low-risk task: Luna with `low`, Default Mode.
-- Typical repository task: Terra with `medium`, Default Mode; use Plan Mode when it has meaningful dependencies or tradeoffs.
-- High-risk or ambiguous task: Sol with `high`, Plan Mode.
-- Long-running, multi-iteration objective: Sol with `high`, Goal Mode.
-- Escalate to `xhigh`, `max`, `pro`, or Ultra only when the task specifically warrants the cost and latency.
+- Small, clear, repeatable task: `gpt-6-luna` with `low`, Default Mode.
+- Visual or computer-use task: `gpt-6.1-terra` with `medium`, using the mode warranted by scope.
+- Typical repository task: `gpt-6.2-sol` with `medium`, Default Mode; use Plan Mode when dependencies, tradeoffs, or risk are meaningful.
+- Complex, ambiguous, or quality-critical task: `gpt-6.2-sol` with `high`, Plan Mode.
+- Planning and reviewing a feature: `gpt-6.2-sol` with `high`, Plan Mode for planning and Default Mode for the review pass.
+- Long-running, multi-iteration objective: `gpt-6.2-sol` with `high`, Goal Mode; use `xhigh` only when the task clearly justifies the extra usage.
+
+Treat these as starting points. The implementing chat must make the final selection from the non-Astra models in the active Codex model catalog using the task's modality, complexity, quality requirements, latency, cost sensitivity, and documented model strengths.
 
 ## Sources
 
-Verified September 30, 2026 from official OpenAI documentation.
+Verified November 30, 2026 from official OpenAI documentation:
 
-- [GPT-5.6 model guidance](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5)
-- [Reasoning models and modes](https://developers.openai.com/api/docs/guides/reasoning)
-- [GPT-5.6 Sol model details](https://developers.openai.com/api/docs/models/gpt-5.6-sol)
-- [Codex models and reasoning](https://learn.chatgpt.com/docs/models)
-- [Using Plan and Goal in Codex](https://learn.chatgpt.com/blog/mastering-codex-remote-for-engineering)
+- [OpenAI model selection](https://developers.openai.com/api/docs/guides/model-selection)
+- [OpenAI model catalog](https://developers.openai.com/api/docs/models)
+- [OpenAI API changelog](https://developers.openai.com/api/docs/changelog)
+- [OpenAI Codex model catalog behavior](https://github.com/openai/codex/blob/main/codex-rs/models-manager/src/manager.rs)

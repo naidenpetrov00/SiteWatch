@@ -13,6 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 
+import { AuthSessionService } from '../../../core/auth/services/auth-session.service';
 import { IdentityAuthService } from '../../identity/services/identity-auth.service';
 
 @Component({
@@ -41,10 +42,12 @@ export class DashboardShellComponent {
 
   private readonly router = inject(Router);
   private readonly identityAuthService = inject(IdentityAuthService);
+  readonly insuranceOnly = inject(AuthSessionService).isInsuranceOnly;
 
   async logOut(): Promise<void> {
+    const signIn = this.insuranceOnly() ? '/insurance/sign-in' : '/sign-in';
     this.identityAuthService.logOut();
-    await this.router.navigateByUrl('/sign-in');
+    await this.router.navigateByUrl(signIn);
   }
 
   isInvoiceManagementActive(): boolean {
@@ -58,6 +61,7 @@ export class DashboardShellComponent {
     return (
       this.router.isActive('/manage-sites', this.exactMatchOptions) ||
       this.router.isActive('/manage-issues', this.exactMatchOptions) ||
+      this.router.url.startsWith('/insurance') ||
       this.router.url.startsWith('/sites/')
     );
   }
