@@ -18,6 +18,8 @@ import {
   OfferActivityCatalogNode,
   OfferDetails,
   OfferFinalizationReadiness,
+  OfferManualItem,
+  OfferManualItemInput,
   OfferOnlinePriceCollectionOptions,
   OfferOnlinePriceCollectionStartResponse,
   OfferProductCandidate,
@@ -59,6 +61,15 @@ interface OfferRouteIdentity {
 
 interface OfferCatalogRouteIdentity extends OfferRouteIdentity {
   searchTerm: string;
+}
+
+interface SaveOfferManualItemRequest extends OfferRouteIdentity {
+  item: OfferManualItemInput;
+  itemId?: string;
+}
+
+interface RemoveOfferManualItemRequest extends OfferRouteIdentity {
+  itemId: string;
 }
 
 interface OfferActivityCreatedResponse {
@@ -335,6 +346,29 @@ export class OffersService {
       ),
     onSuccess: async (_, request) =>
       this.invalidateOfferWorkspace(request.siteId, request.offerId)
+  }));
+
+  readonly saveManualItemMutation = injectMutation<
+    OfferManualItem | void,
+    Error,
+    SaveOfferManualItemRequest
+  >(() => ({
+    mutationKey: ['offers', 'manual-item', 'save'],
+    mutationFn: ({ siteId, offerId, itemId, item }) => {
+      const path = `/sites/${siteId}/offers/${offerId}/manual-items`;
+      return itemId
+        ? firstValueFrom(this.http.put<void>(buildApiUrl(`${path}/${itemId}`), item))
+        : firstValueFrom(this.http.post<OfferManualItem>(buildApiUrl(path), item));
+    },
+    onSuccess: (_, { siteId, offerId }) => this.invalidateOfferWorkspace(siteId, offerId)
+  }));
+
+  readonly removeManualItemMutation = injectMutation<void, Error, RemoveOfferManualItemRequest>(() => ({
+    mutationKey: ['offers', 'manual-item', 'remove'],
+    mutationFn: ({ siteId, offerId, itemId }) => firstValueFrom(this.http.delete<void>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/manual-items/${itemId}`)
+    )),
+    onSuccess: (_, { siteId, offerId }) => this.invalidateOfferWorkspace(siteId, offerId)
   }));
 
   readonly updateMeasurementsMutation = injectMutation<

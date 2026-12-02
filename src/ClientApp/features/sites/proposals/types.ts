@@ -11,6 +11,7 @@ export type ClientProposalSummary = {
   respondedAt: string | null;
   responseComment: string | null;
   total: number;
+  exactTotal?: string | null;
   currencyCode: string;
   siteName: string;
   excludesUnpricedOptionalItems: boolean;
@@ -65,6 +66,16 @@ export type ProposalProduct = {
   sortOrder: number;
 };
 
+export type ProposalManualItem = {
+  id: string;
+  kind: "activity" | "product";
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  lineTotal: string;
+};
+
 export type ClientProposalDetails = ClientProposalSummary & {
   siteNumberId: number;
   siteAddress: string;
@@ -84,6 +95,18 @@ export type ClientProposalDetails = ClientProposalSummary & {
   hasPdf: boolean;
   activities: readonly ProposalActivity[];
   products: readonly ProposalProduct[];
+  manualItems?: readonly ProposalManualItem[];
+  exactTotals?: {
+    activitySubtotalBeforeDiscount: string | null;
+    activityDiscountPercentage: string;
+    activityDiscountAmount: string | null;
+    activityTotalAfterDiscount: string | null;
+    productSubtotalBeforeDiscount: string | null;
+    productDiscountPercentage: string;
+    productDiscountAmount: string | null;
+    productTotalAfterDiscount: string | null;
+    total: string | null;
+  } | null;
 };
 
 export type ProposalResponseDecision = "Accepted" | "Rejected";

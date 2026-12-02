@@ -108,11 +108,19 @@ internal sealed class ProposalPdfRenderer
                 }
             });
         }
+
+        ComposeManualItems(column, proposal, OfferManualItemKind.Activity);
     }
 
     private static void ComposeProducts(ColumnDescriptor column, Proposal proposal)
     {
         column.Item().Text("Products").FontSize(15).SemiBold();
+        if (proposal.ProductLines.Count == 0 && proposal.ManualItems.Any(item => item.Kind == OfferManualItemKind.Product))
+        {
+            ComposeManualItems(column, proposal, OfferManualItemKind.Product);
+            return;
+        }
+
         column.Item().Table(table =>
         {
             table.ColumnsDefinition(columns =>
@@ -153,23 +161,62 @@ internal sealed class ProposalPdfRenderer
                     $"Required {Money(product.RequiredTotal ?? 0m)}; Optional {Money(product.OptionalTotal ?? 0m)}");
             }
         });
+        ComposeManualItems(column, proposal, OfferManualItemKind.Product);
+    }
+
+    private static void ComposeManualItems(ColumnDescriptor column, Proposal proposal, OfferManualItemKind kind)
+    {
+        var items = proposal.ManualItems.Where(item => item.Kind == kind)
+            .OrderBy(item => item.SortOrder).ThenBy(item => item.Id).ToList();
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        column.Item().Table(table =>
+        {
+            table.ColumnsDefinition(columns =>
+            {
+                columns.RelativeColumn(3);
+                columns.RelativeColumn(2);
+                columns.RelativeColumn(2);
+                columns.RelativeColumn(2);
+            });
+            table.Header(header =>
+            {
+                header.Cell().Element(HeaderCellStyle).Text(kind == OfferManualItemKind.Activity ? "Activity" : "Product");
+                header.Cell().Element(HeaderCellStyle).Text("Quantity");
+                header.Cell().Element(HeaderCellStyle).Text("Unit price");
+                header.Cell().Element(HeaderCellStyle).Text("Total");
+            });
+            foreach (var item in items)
+            {
+                BodyCell(table, item.Name);
+                BodyCell(table, FormattableString.Invariant($"{item.Quantity:0.####} {item.Unit}"));
+                BodyCell(table, FormattableString.Invariant($"{item.UnitPrice:0.00} EUR"));
+                BodyCell(table, FormattableString.Invariant($"{item.LineTotal:0.00} EUR"));
+            }
+        });
     }
 
     private static void ComposeTotals(ColumnDescriptor column, Proposal proposal)
     {
+        var amountFormat = proposal.ManualItems.Count > 0 ? "0.00" : "N2";
+        string FormatAmount(decimal value) => $"{value.ToString(amountFormat, CultureInfo.InvariantCulture)} EUR";
+
         column.Item().Text("Commercial Summary").FontSize(15).SemiBold();
         column.Item().AlignRight().Column(totals =>
         {
             totals.Spacing(3);
-            totals.Item().Text($"Activities subtotal: {Money(proposal.ActivitySubtotalBeforeDiscount)}");
+            totals.Item().Text($"Activities subtotal: {FormatAmount(proposal.ActivitySubtotalBeforeDiscount)}");
             totals.Item().Text(
-                $"Activity discount ({proposal.ActivityDiscountPercentage:0.##}%): -{Money(proposal.ActivityDiscountAmount)}");
-            totals.Item().Text($"Activities total: {Money(proposal.ActivityTotalAfterDiscount)}");
-            totals.Item().Text($"Products subtotal: {Money(proposal.ProductSubtotalBeforeDiscount)}");
+                $"Activity discount ({proposal.ActivityDiscountPercentage:0.##}%): -{FormatAmount(proposal.ActivityDiscountAmount)}");
+            totals.Item().Text($"Activities total: {FormatAmount(proposal.ActivityTotalAfterDiscount)}");
+            totals.Item().Text($"Products subtotal: {FormatAmount(proposal.ProductSubtotalBeforeDiscount)}");
             totals.Item().Text(
-                $"Product discount ({proposal.ProductDiscountPercentage:0.##}%): -{Money(proposal.ProductDiscountAmount)}");
-            totals.Item().Text($"Products total: {Money(proposal.ProductTotalAfterDiscount)}");
-            totals.Item().PaddingTop(4).Text($"Proposal total: {Money(proposal.Total)}")
+                $"Product discount ({proposal.ProductDiscountPercentage:0.##}%): -{FormatAmount(proposal.ProductDiscountAmount)}");
+            totals.Item().Text($"Products total: {FormatAmount(proposal.ProductTotalAfterDiscount)}");
+            totals.Item().PaddingTop(4).Text($"Proposal total: {FormatAmount(proposal.Total)}")
                 .FontSize(14)
                 .SemiBold();
         });

@@ -72,6 +72,8 @@ export class OfferActivityBrowserComponent {
   readonly siteId = input.required<string>();
   readonly offerId = input.required<string>();
   readonly activityAdded = output<void>();
+  readonly manualItemRequested = output<void>();
+  readonly manualItemDisabled = input(false);
   readonly searchControl = this.formBuilder.nonNullable.control('', [
     Validators.maxLength(200)
   ]);

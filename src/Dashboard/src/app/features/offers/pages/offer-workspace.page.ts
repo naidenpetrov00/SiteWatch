@@ -27,7 +27,13 @@ import {
 } from '../components/offer-finalize-confirm-dialog/offer-finalize-confirm-dialog.component';
 import { OfferPricingMatrixComponent } from '../components/offer-pricing-matrix/offer-pricing-matrix.component';
 import { OfferCommercialSummaryComponent } from '../components/offer-commercial-summary/offer-commercial-summary.component';
+import {
+  OfferManualItemDialogComponent,
+  OfferManualItemDialogData
+} from '../components/offer-manual-item-dialog/offer-manual-item-dialog.component';
+import { OfferManualItemsComponent } from '../components/offer-manual-items/offer-manual-items.component';
 import { OfferSelectedActivitiesComponent } from '../components/offer-selected-activities/offer-selected-activities.component';
+import { OfferManualItem } from '../models/offer.models';
 import { OffersService } from '../services/offers.service';
 import { getOfferError } from '../utils/offer-error';
 import { ProposalsService } from '../../proposals/services/proposals.service';
@@ -42,6 +48,7 @@ import { getProposalError } from '../../proposals/utils/proposal-error';
     MatInputModule,
     OfferActivityBrowserComponent,
     OfferCommercialSummaryComponent,
+    OfferManualItemsComponent,
     OfferPricingMatrixComponent,
     OfferSelectedActivitiesComponent,
     ReactiveFormsModule,
@@ -75,6 +82,11 @@ export class OfferWorkspacePage {
     )
   );
   readonly isDraft = computed(() => this.offer()?.status === 'Draft');
+  readonly manualActivities = computed(() => this.offer()?.manualItems?.filter(item => item.kind === 'activity') ?? []);
+  readonly manualProducts = computed(() => this.offer()?.manualItems?.filter(item => item.kind === 'product') ?? []);
+  readonly isManualItemMutating = computed(() =>
+    this.offersService.saveManualItemMutation.isPending() || this.offersService.removeManualItemMutation.isPending()
+  );
   readonly pricingMatrix = viewChild(OfferPricingMatrixComponent);
   readonly commercialSummary = viewChild(OfferCommercialSummaryComponent);
   readonly selectedActivities = viewChild(OfferSelectedActivitiesComponent);
@@ -172,6 +184,7 @@ export class OfferWorkspacePage {
         this.pricingMatrix()?.isMutating() ||
         this.commercialSummary()?.isMutating() ||
         this.selectedActivities()?.isMutating() ||
+        this.isManualItemMutating() ||
         this.offersService.addActivityMutation.isPending()) {
       this.pageError.set('Wait for the current Offer change to finish before finalizing.');
       return;
@@ -235,6 +248,37 @@ export class OfferWorkspacePage {
     );
   }
 
+  async openManualItemDialog(item?: OfferManualItem): Promise<void> {
+    if (!this.isDraft() || this.isManualItemMutating() || this.isFinalizing()) return;
+
+    const dialogRef = this.dialog.open<OfferManualItemDialogComponent, OfferManualItemDialogData, boolean>(
+      OfferManualItemDialogComponent, {
+        ariaLabel: item ? 'Edit Manual Item' : 'Add Manual Item',
+        width: '32rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        data: { siteId: this.siteId(), offerId: this.offerId(), item }
+      }
+    );
+    if (await firstValueFrom(dialogRef.afterClosed())) {
+      this.pageError.set(null);
+      this.pageMessage.set('Manual item saved.');
+    }
+  }
+
+  async removeManualItem(item: OfferManualItem): Promise<void> {
+    if (!this.isDraft() || this.isManualItemMutating() || this.isFinalizing()) return;
+
+    this.clearFeedback();
+    try {
+      await this.offersService.removeManualItemMutation.mutateAsync({
+        siteId: this.siteId(), offerId: this.offerId(), itemId: item.id
+      });
+      this.pageMessage.set('Manual item removed.');
+    } catch (error) {
+      this.pageError.set(getOfferError(error, 'The manual item could not be removed.'));
+    }
+  }
+
   async createProposal(): Promise<void> {
     const offer = this.offer();
     if (
@@ -286,7 +330,8 @@ export class OfferWorkspacePage {
     return this.proposalsService.createMutation.isPending();
   }
 
-  formatMoney(value: number): string {
+  formatMoney(value: number | string): string {
+    if (typeof value === 'string') return `${value} EUR`;
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: 'EUR'

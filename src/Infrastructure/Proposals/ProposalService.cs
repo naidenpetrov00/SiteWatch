@@ -32,6 +32,7 @@ internal sealed class ProposalService(
         var offer = await dbContext.Offers
             .Include(item => item.Site)
             .ThenInclude(site => site.PrimaryClientUser)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(item => item.ProductLines)
@@ -254,18 +255,21 @@ internal sealed class ProposalService(
             .Where(proposal => proposal.SiteId == siteId
                 && proposal.SourceOfferId == offerId)
             .OrderByDescending(proposal => proposal.RevisionNumber)
+            .Select(proposal => new { Proposal = proposal, HasManualItems = proposal.ManualItems.Any() })
             .ToListAsync(cancellationToken);
         var highestClientVisibleRevision = proposals
+            .Select(item => item.Proposal)
             .Where(IsClientVisible)
             .Select(proposal => (int?)proposal.RevisionNumber)
             .Max();
         return proposals
-            .Select(proposal => ProposalSummaryDto.From(
-                proposal,
+            .Select(item => ProposalSummaryDto.From(
+                item.Proposal,
                 highestClientVisibleRevision.HasValue
-                    && highestClientVisibleRevision.Value > proposal.RevisionNumber
+                    && highestClientVisibleRevision.Value > item.Proposal.RevisionNumber
                     ? highestClientVisibleRevision
-                    : null))
+                    : null,
+                item.HasManualItems))
             .ToList();
     }
 
@@ -346,10 +350,11 @@ internal sealed class ProposalService(
                     || proposal.Status == ProposalStatus.Rejected))
             .OrderByDescending(proposal => proposal.IssuedAt)
             .ThenByDescending(proposal => proposal.RevisionNumber)
+            .Select(proposal => new { Proposal = proposal, HasManualItems = proposal.ManualItems.Any() })
             .ToListAsync(cancellationToken);
 
         var sourceOfferIds = proposals
-            .Select(proposal => proposal.SourceOfferId)
+            .Select(item => item.Proposal.SourceOfferId)
             .Distinct()
             .ToList();
         var clientVisibleRevisions = await dbContext.Proposals
@@ -369,12 +374,14 @@ internal sealed class ProposalService(
             .ToDictionary(
                 group => group.Key,
                 group => group.Max(proposal => proposal.RevisionNumber));
-        return proposals.Select(proposal =>
+        return proposals.Select(item =>
         {
+            var proposal = item.Proposal;
             var highest = highestByOffer[proposal.SourceOfferId];
             return ClientProposalSummaryDto.From(
                 proposal,
-                highest > proposal.RevisionNumber ? highest : null);
+                highest > proposal.RevisionNumber ? highest : null,
+                item.HasManualItems);
         }).ToList();
     }
 
@@ -525,6 +532,7 @@ internal sealed class ProposalService(
     {
         var query = dbContext.Proposals
             .Include(item => item.Document)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(item => item.ProductLines)
@@ -546,6 +554,7 @@ internal sealed class ProposalService(
     {
         var query = dbContext.Proposals
             .Include(proposal => proposal.Document)
+            .Include(proposal => proposal.ManualItems)
             .Include(proposal => proposal.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(proposal => proposal.ProductLines)

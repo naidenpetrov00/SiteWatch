@@ -94,7 +94,7 @@
                 mat-flat-button
                 color="primary"
                 type="button"
-                [disabled]="isSaving() || isArchiving() || isFinalizing()"
+                [disabled]="isSaving() || isArchiving() || isFinalizing() || isManualItemMutating()"
                 (click)="confirmFinalize()"
               >
                 Finalize Offer
@@ -181,7 +181,9 @@
         <app-offer-activity-browser
           [siteId]="siteId()"
           [offerId]="offerId()"
+          [manualItemDisabled]="isManualItemMutating() || isFinalizing()"
           (activityAdded)="onActivityAdded()"
+          (manualItemRequested)="openManualItemDialog()"
         />
       }
 
@@ -193,12 +195,28 @@
         [selectedPriceByProductLineId]="selectedPriceByProductLineId()"
         [editable]="isDraft()"
       />
+      <app-offer-manual-items
+        heading="Manual Activities"
+        [items]="manualActivities()"
+        [editable]="isDraft()"
+        [busy]="isManualItemMutating() || isFinalizing()"
+        (edit)="openManualItemDialog($event)"
+        (remove)="removeManualItem($event)"
+      />
     </section>
 
     <section class="offer-workspace__stage-three" aria-label="Products and retailer pricing">
       <app-offer-pricing-matrix
         [siteId]="siteId()"
         [offerId]="offerId()"
+      />
+      <app-offer-manual-items
+        heading="Manual Products and Materials"
+        [items]="manualProducts()"
+        [editable]="isDraft()"
+        [busy]="isManualItemMutating() || isFinalizing()"
+        (edit)="openManualItemDialog($event)"
+        (remove)="removeManualItem($event)"
       />
     </section>
 
@@ -257,7 +275,7 @@
               <div>
                 <strong>Proposal #{{ proposal.numberId }} · Revision {{ proposal.revisionNumber }}</strong>
                 <span>
-                  {{ proposal.status }} · {{ formatMoney(proposal.total) }}
+                  {{ proposal.status }} · {{ formatMoney(proposal.exactTotal ?? proposal.total) }}
                   @if (proposal.supersededByRevisionNumber) {
                     · superseded by revision {{ proposal.supersededByRevisionNumber }}
                   } @else if (proposal.canRespond) {

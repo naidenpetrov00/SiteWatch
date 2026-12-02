@@ -42,6 +42,8 @@ public sealed record OfferDetailsDto(
     string? FinalizedBy,
     IReadOnlyList<OfferActivityDto> Activities)
 {
+    public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
     public static OfferDetailsDto From(Offer offer) => new(
         offer.Id,
         offer.NumberId,
@@ -88,7 +90,11 @@ public sealed record OfferDetailsDto(
                             .Select(ToRequirementDto)
                             .ToList()))
                     .ToList()))
-            .ToList());
+            .ToList())
+        {
+            ManualItems = offer.ManualItems.OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
+                .Select(OfferManualItemDto.From).ToList()
+        };
 
     public static OfferProductRequirementDto ToRequirementDto(
         OfferProductRequirement requirement) => new(

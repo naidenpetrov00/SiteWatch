@@ -5,13 +5,14 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useColorPalette } from "@/hooks/useColorPalette";
 import { proposalKeys, useClientProposal, useRespondToProposal, useShareProposalPdf } from "../api";
-import type { ClientProposalDetails, ProposalResponseDecision } from "../types";
+import type { ClientProposalDetails, ProposalManualItem, ProposalResponseDecision } from "../types";
 import { formatProposalDateOnly, formatProposalTimestamp } from "../formatters";
 import styles from "./ProposalScreens.styles";
 
 const unavailable = "—";
 const quantity = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(value);
-const money = (value: number, currencyCode: string | null | undefined) => {
+const money = (value: number | string, currencyCode: string | null | undefined) => {
+  if (typeof value === "string") return `${value} ${currencyCode ?? "EUR"}`;
   if (typeof currencyCode !== "string" || !currencyCode.trim()) {
     return `${quantity(value)} (currency unavailable)`;
   }
@@ -37,6 +38,18 @@ const DetailRow = ({ label, value }: { label: string; value: string }) => {
   return <View style={styles.row}><Text style={[styles.rowLabel, { color: palette.secondary }]}>{label}</Text><Text selectable style={[styles.rowValue, { color: palette.text }]}>{value}</Text></View>;
 };
 
+function ManualItemRow({ item, currencyCode }: { item: ProposalManualItem; currencyCode: string }) {
+  const palette = useColorPalette();
+  return (
+    <View style={[styles.section, { borderColor: `${palette.secondary}55` }]}>
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>{item.name}</Text>
+      <DetailRow label="Quantity" value={`${item.quantity} ${item.unit}`} />
+      <DetailRow label="Unit price" value={`${item.unitPrice} ${currencyCode}`} />
+      <DetailRow label="Total" value={`${item.lineTotal} ${currencyCode}`} />
+    </View>
+  );
+}
+
 function ProposalSection({ section, proposal }: { section: string; proposal: ClientProposalDetails }) {
   const palette = useColorPalette();
   const sectionStyle = [styles.section, { borderColor: `${palette.secondary}55` }];
@@ -45,7 +58,25 @@ function ProposalSection({ section, proposal }: { section: string; proposal: Cli
   if (section === "activities") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Activities</Text>{proposal.activities.map((activity) => <View key={activity.id} style={styles.item}><Text style={[styles.text, { color: palette.text, fontWeight: "700" }]}>#{activity.activityNumberId} · {optionalText(activity.name)}</Text><DetailRow label="Description" value={optionalText(activity.description)} />{activity.sections.map((item) => <Text key={item.id} style={[styles.muted, { color: palette.secondary }]}>{optionalText(item.name)}: Requested {quantity(item.requestedMeasurement)} {optionalText(item.measurementUnit)} · Basis {quantity(item.basisQuantity)} · {item.pricingMode === "free" ? "Free" : optionalMoney(item.priceAmount, proposal.currencyCode)} · Total {money(item.calculatedTotal, proposal.currencyCode)}</Text>)}</View>)}</View>;
   if (section === "products") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Products</Text>{proposal.products.map((product) => <View key={product.id} style={[styles.item, { borderBottomColor: `${palette.secondary}44` }]}><Text style={[styles.text, { color: palette.text, fontWeight: "700" }]}>#{product.productNumberId} · {optionalText(product.title)}</Text><DetailRow label="Category" value={optionalText(product.category)} /><DetailRow label="Brand" value={optionalText(product.brand)} /><DetailRow label="Model" value={optionalText(product.model)} /><DetailRow label="Package" value={optionalQuantity(product.packageQuantity, product.packageUnit)} /><DetailRow label="Selected retailer" value={optionalText(product.selectedRetailerDisplayName)} /><DetailRow label="Selected price" value={product.selectedPriceAmount === null ? "No selected price" : optionalMoney(product.selectedPriceAmount, product.selectedPriceCurrencyCode)} /><DetailRow label="Selected price currency" value={optionalText(product.selectedPriceCurrencyCode)} /><DetailRow label="Selected price basis" value={optionalText(product.selectedPriceBasis)} /><DetailRow label="Required quantity" value={quantity(product.requiredQuantity)} /><DetailRow label="Optional quantity" value={quantity(product.optionalQuantity)} />{product.isOptionalPriceExcluded ? <Text style={styles.warningText}>Optional product — no selected price; it is not included in the proposal total.</Text> : null}<DetailRow label="Required total" value={optionalMoney(product.requiredTotal, proposal.currencyCode)} /><DetailRow label="Optional total" value={optionalMoney(product.optionalTotal, proposal.currencyCode)} /></View>)}</View>;
   if (section === "terms") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Notes &amp; payment</Text><DetailRow label="Public notes" value={proposal.publicNotes ?? "—"} /><DetailRow label="Payment terms" value={proposal.paymentTerms ?? "—"} /></View>;
-  return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Commercial summary</Text><DetailRow label="Activities subtotal" value={money(proposal.activitySubtotalBeforeDiscount, proposal.currencyCode)} /><DetailRow label={`Activity discount (${proposal.activityDiscountPercentage}%)`} value={`−${money(proposal.activityDiscountAmount, proposal.currencyCode)}`} /><DetailRow label="Activities total" value={money(proposal.activityTotalAfterDiscount, proposal.currencyCode)} /><DetailRow label="Products subtotal" value={money(proposal.productSubtotalBeforeDiscount, proposal.currencyCode)} /><DetailRow label={`Product discount (${proposal.productDiscountPercentage}%)`} value={`−${money(proposal.productDiscountAmount, proposal.currencyCode)}`} /><DetailRow label="Products total" value={money(proposal.productTotalAfterDiscount, proposal.currencyCode)} /><DetailRow label="Proposal total" value={money(proposal.total, proposal.currencyCode)} /></View>;
+  const { exactTotals: exact, currencyCode } = proposal;
+  return (
+    <View style={sectionStyle}>
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>Commercial summary</Text>
+      <DetailRow label="Activities subtotal" value={money(exact?.activitySubtotalBeforeDiscount ?? proposal.activitySubtotalBeforeDiscount, currencyCode)} />
+      <DetailRow
+        label={`Activity discount (${exact?.activityDiscountPercentage ?? proposal.activityDiscountPercentage}%)`}
+        value={`−${money(exact?.activityDiscountAmount ?? proposal.activityDiscountAmount, currencyCode)}`}
+      />
+      <DetailRow label="Activities total" value={money(exact?.activityTotalAfterDiscount ?? proposal.activityTotalAfterDiscount, currencyCode)} />
+      <DetailRow label="Products subtotal" value={money(exact?.productSubtotalBeforeDiscount ?? proposal.productSubtotalBeforeDiscount, currencyCode)} />
+      <DetailRow
+        label={`Product discount (${exact?.productDiscountPercentage ?? proposal.productDiscountPercentage}%)`}
+        value={`−${money(exact?.productDiscountAmount ?? proposal.productDiscountAmount, currencyCode)}`}
+      />
+      <DetailRow label="Products total" value={money(exact?.productTotalAfterDiscount ?? proposal.productTotalAfterDiscount, currencyCode)} />
+      <DetailRow label="Proposal total" value={money(exact?.total ?? proposal.total, currencyCode)} />
+    </View>
+  );
 }
 
 export default function ProposalDetailScreen({ siteId, proposalId }: { siteId?: string; proposalId?: string }) {
@@ -57,8 +88,18 @@ export default function ProposalDetailScreen({ siteId, proposalId }: { siteId?: 
   const [decision, setDecision] = useState<ProposalResponseDecision | null>(null);
   const [comment, setComment] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const sections = useMemo(() => ["identity", "interaction", "activities", "products", "terms", "totals"], []);
   const proposal = query.data;
+  const manualItems = proposal?.manualItems;
+  const sections = useMemo(() => [
+    "identity",
+    "interaction",
+    "activities",
+    ...(manualItems?.filter(item => item.kind === "activity") ?? []),
+    "products",
+    ...(manualItems?.filter(item => item.kind === "product") ?? []),
+    "terms",
+    "totals"
+  ], [manualItems]);
 
   const confirm = async () => {
     if (!decision || !siteId || !proposalId) return;
@@ -90,8 +131,10 @@ export default function ProposalDetailScreen({ siteId, proposalId }: { siteId?: 
       style={[styles.screen, { backgroundColor: palette.background }]}
       contentContainerStyle={styles.content}
       data={sections}
-      keyExtractor={(item) => item}
-      renderItem={({ item }) => <ProposalSection section={item} proposal={proposal} />}
+      keyExtractor={(item) => typeof item === "string" ? item : item.id}
+      renderItem={({ item }) => typeof item === "string"
+        ? <ProposalSection section={item} proposal={proposal} />
+        : <ManualItemRow item={item} currencyCode={proposal.currencyCode} />}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor={palette.primary} />}
       ListHeaderComponent={<View style={{ gap: 12 }}><Text style={[styles.title, { color: palette.text }]}>Proposal #{proposal.numberId} · Revision {proposal.revisionNumber}</Text>{proposal.excludesUnpricedOptionalItems ? <View style={styles.warning}><Text style={styles.warningText}>The total excludes {proposal.unpricedOptionalItemCount} unpriced optional item{proposal.unpricedOptionalItemCount === 1 ? "" : "s"}.</Text></View> : null}{proposal.supersededByRevisionNumber ? <View style={styles.warning}><Text style={styles.warningText}>Superseded by revision {proposal.supersededByRevisionNumber}. This revision remains available for reference.</Text></View> : null}{message ? <Text style={styles.error}>{message}</Text> : null}<View style={styles.actions}>{proposal.canRespond ? <><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => setDecision("Accepted")}><Text style={[styles.buttonText, { color: palette.contrastText }]}>Accept</Text></Pressable><Pressable style={[styles.button, styles.dangerButton]} onPress={() => setDecision("Rejected")}><Text style={[styles.buttonText, { color: "#fff" }]}>Reject</Text></Pressable></> : null}{proposal.hasPdf ? <Pressable disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]} onPress={() => share.mutate({ siteId, proposalId }, { onError: () => setMessage("The PDF could not be downloaded or shared.") })}><Text style={[styles.buttonText, { color: palette.primary }]}>{share.isPending ? "Preparing…" : "Share / Save PDF"}</Text></Pressable> : null}</View></View>}
     />

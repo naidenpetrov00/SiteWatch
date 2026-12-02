@@ -15,6 +15,7 @@ import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
+import { OfferManualItemsComponent } from '../../offers/components/offer-manual-items/offer-manual-items.component';
 import {
   ProposalIssueConfirmDialogComponent,
   ProposalIssueConfirmDialogData
@@ -29,6 +30,7 @@ import { getProposalError } from '../utils/proposal-error';
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    OfferManualItemsComponent,
     ReactiveFormsModule,
     RouterLink
   ],
@@ -45,6 +47,8 @@ export class ProposalDetailsPage {
   readonly siteId = input.required<string>();
   readonly proposalId = input.required<string>();
   readonly proposal = computed(() => this.proposalsService.detailQuery.data());
+  readonly manualActivities = computed(() => this.proposal()?.manualItems?.filter(item => item.kind === 'activity') ?? []);
+  readonly manualProducts = computed(() => this.proposal()?.manualItems?.filter(item => item.kind === 'product') ?? []);
   readonly isDraft = computed(() => this.proposal()?.status === 'Draft');
   readonly pageMessage = signal<string | null>(null);
   readonly pageError = signal<string | null>(null);
@@ -198,7 +202,8 @@ export class ProposalDetailsPage {
     );
   }
 
-  formatMoney(value: number): string {
+  formatMoney(value: number | string): string {
+    if (typeof value === 'string') return `${value} EUR`;
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: 'EUR'

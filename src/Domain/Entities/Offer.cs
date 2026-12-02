@@ -16,6 +16,7 @@ public sealed class Offer : BaseAuditableEntity, IHasNumberId, IAgregateRoot
 
     private readonly List<OfferActivity> _activities = [];
     private readonly List<OfferProductLine> _productLines = [];
+    private readonly List<OfferManualItem> _manualItems = [];
     private readonly List<OfferRetailerComparison> _retailerComparisons = [];
 
     public int NumberId { get; private set; }
@@ -31,6 +32,9 @@ public sealed class Offer : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     public byte[] RowVersion { get; private set; } = [];
     public IReadOnlyCollection<OfferActivity> Activities => _activities;
     public IReadOnlyCollection<OfferProductLine> ProductLines => _productLines;
+    public IReadOnlyCollection<OfferManualItem> ManualItems => _manualItems;
+    public bool HasActivity => _activities.Count > 0
+        || _manualItems.Any(item => item.Kind == OfferManualItemKind.Activity);
     public IReadOnlyCollection<OfferRetailerComparison> RetailerComparisons =>
         _retailerComparisons;
 
@@ -94,6 +98,42 @@ public sealed class Offer : BaseAuditableEntity, IHasNumberId, IAgregateRoot
         }
 
         _activities.Add(activity);
+    }
+
+    public OfferManualItem AddManualItem(
+        OfferManualItemKind kind, string name, decimal quantity, string unit, decimal unitPrice)
+    {
+        EnsureDraft();
+        var sortOrder = _manualItems.Count == 0 ? 0 : _manualItems.Max(item => item.SortOrder) + 1;
+        var item = OfferManualItem.Create(this, sortOrder, kind, name, quantity, unit, unitPrice);
+        _manualItems.Add(item);
+        return item;
+    }
+
+    public void UpdateManualItem(
+        OfferManualItem item,
+        OfferManualItemKind kind,
+        string name,
+        decimal quantity,
+        string unit,
+        decimal unitPrice)
+    {
+        EnsureDraft();
+        if (!_manualItems.Contains(item))
+        {
+            throw new InvalidOperationException("The manual item does not belong to this offer.");
+        }
+
+        item.Update(kind, name, quantity, unit, unitPrice);
+    }
+
+    public void RemoveManualItem(OfferManualItem item)
+    {
+        EnsureDraft();
+        if (!_manualItems.Remove(item))
+        {
+            throw new InvalidOperationException("The manual item does not belong to this offer.");
+        }
     }
 
     public void RemoveActivity(OfferActivity activity)

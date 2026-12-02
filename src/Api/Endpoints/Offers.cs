@@ -1,4 +1,5 @@
 using Api.SeedWork;
+using Application.Offers;
 using Application.Offers.Commands;
 using Application.Offers.Finalization;
 using Application.Offers.Queries;
@@ -14,6 +15,10 @@ namespace Api.Endpoints;
 
 public sealed class Offers : EndpointGroupBase
 {
+    internal sealed class ManualItemRequestMetadata
+    {
+    }
+
     public override void Map(WebApplication app)
     {
         var group = app
@@ -37,6 +42,28 @@ public sealed class Offers : EndpointGroupBase
             .WithSummary("Get an offer in the context of its site")
             .Produces<OfferDetailsDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
+        group.MapPost("/{offerId:guid}/manual-items", AddManualItem)
+            .WithName("AddOfferManualItem")
+            .WithSummary("Add a manually priced activity or product to a draft Offer")
+            .WithMetadata(new ManualItemRequestMetadata())
+            .Produces<OfferManualItemDto>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+        group.MapPut("/{offerId:guid}/manual-items/{itemId:guid}", UpdateManualItem)
+            .WithName("UpdateOfferManualItem")
+            .WithSummary("Replace a manual item in a draft Offer")
+            .WithMetadata(new ManualItemRequestMetadata())
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+        group.MapDelete("/{offerId:guid}/manual-items/{itemId:guid}", RemoveManualItem)
+            .WithName("RemoveOfferManualItem")
+            .WithSummary("Remove a manual item from a draft Offer")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
         group.MapGet("/{offerId:guid}/activity-catalog", GetActivityCatalog)
             .WithName("GetOfferActivityCatalog")
             .WithSummary("Browse or search the Activity Catalog for an Offer")
@@ -272,6 +299,29 @@ public sealed class Offers : EndpointGroupBase
         TypedResults.Ok(await mediator.Send(
             new OfferActivityCandidateQuery(siteId, offerId, activityId),
             cancellationToken));
+
+    private static async Task<Created<OfferManualItemDto>> AddManualItem(
+        IMediator mediator, Guid siteId, Guid offerId, OfferManualItemInput item,
+        CancellationToken cancellationToken)
+    {
+        var created = await mediator.Send(new AddOfferManualItemCommand(siteId, offerId, item), cancellationToken);
+        return TypedResults.Created($"/sites/{siteId}/offers/{offerId}", created);
+    }
+
+    private static async Task<NoContent> UpdateManualItem(
+        IMediator mediator, Guid siteId, Guid offerId, Guid itemId, OfferManualItemInput item,
+        CancellationToken cancellationToken)
+    {
+        await mediator.Send(new UpdateOfferManualItemCommand(siteId, offerId, itemId, item), cancellationToken);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> RemoveManualItem(
+        IMediator mediator, Guid siteId, Guid offerId, Guid itemId, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new RemoveOfferManualItemCommand(siteId, offerId, itemId), cancellationToken);
+        return TypedResults.NoContent();
+    }
 
     private static async Task<Created<OfferActivityCreatedResponse>> AddActivity(
         IMediator mediator,

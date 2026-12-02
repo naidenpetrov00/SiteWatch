@@ -12,6 +12,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
 
     private readonly List<ProposalActivity> _activities = [];
     private readonly List<ProposalProductLine> _productLines = [];
+    private readonly List<ProposalManualItem> _manualItems = [];
 
     private Proposal()
     {
@@ -57,6 +58,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     public byte[] RowVersion { get; private set; } = [];
     public IReadOnlyCollection<ProposalActivity> Activities => _activities;
     public IReadOnlyCollection<ProposalProductLine> ProductLines => _productLines;
+    public IReadOnlyCollection<ProposalManualItem> ManualItems => _manualItems;
 
     public static Proposal Create(
         Offer sourceOffer,
@@ -79,7 +81,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
                 "A Proposal can only be created from a finalized Offer.");
         }
 
-        if (sourceOffer.Activities.Count == 0)
+        if (!sourceOffer.HasActivity)
         {
             throw new InvalidOperationException(
                 "A Proposal requires at least one priced activity.");
@@ -135,6 +137,11 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
                 ProposalProductLine.Create(proposal, line, productSortOrder++));
         }
 
+        foreach (var item in sourceOffer.ManualItems)
+        {
+            proposal._manualItems.Add(ProposalManualItem.Create(proposal, item));
+        }
+
         proposal.CalculateTotals();
         return proposal;
     }
@@ -173,7 +180,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
                 "The Proposal recipient snapshot is incomplete.");
         }
 
-        if (_activities.Count == 0
+        if ((_activities.Count == 0 && !_manualItems.Any(item => item.Kind == OfferManualItemKind.Activity))
             || _activities.Any(activity => activity.Sections.Count == 0)
             || _activities.SelectMany(activity => activity.Sections).Any(section =>
                 section.CalculatedTotal < 0m
@@ -183,7 +190,8 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
                 (line.RequiredQuantity > 0m && !line.RequiredTotal.HasValue)
                 || (line.OptionalQuantity > 0m
                     && line.SelectedPriceAmount.HasValue
-                    && !line.OptionalTotal.HasValue)))
+                    && !line.OptionalTotal.HasValue))
+            || _manualItems.Any(item => !item.HasValidPricing()))
         {
             throw new InvalidOperationException(
                 "The Proposal commercial snapshot is incomplete.");
@@ -297,6 +305,12 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
                 .Sum(section => section.CalculatedTotal);
             ProductSubtotalBeforeDiscount = _productLines.Sum(line =>
                 (line.RequiredTotal ?? 0m) + (line.OptionalTotal ?? 0m));
+            ActivitySubtotalBeforeDiscount += _manualItems
+                .Where(item => item.Kind == OfferManualItemKind.Activity)
+                .Sum(item => item.LineTotal);
+            ProductSubtotalBeforeDiscount += _manualItems
+                .Where(item => item.Kind == OfferManualItemKind.Product)
+                .Sum(item => item.LineTotal);
             UnpricedOptionalItemCount = _productLines.Count(line =>
                 line.IsOptionalPriceExcluded);
             ActivityDiscountAmount = CalculateDiscount(
@@ -310,6 +324,13 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
             ProductTotalAfterDiscount = ProductSubtotalBeforeDiscount
                 - ProductDiscountAmount;
             Total = ActivityTotalAfterDiscount + ProductTotalAfterDiscount;
+            if (_manualItems.Count > 0
+                && (ActivitySubtotalBeforeDiscount > OfferManualItem.MaximumAmount
+                    || ProductSubtotalBeforeDiscount > OfferManualItem.MaximumAmount
+                    || Total > OfferManualItem.MaximumAmount))
+            {
+                throw new InvalidOperationException("The Proposal totals exceed the supported EUR range.");
+            }
         }
         catch (OverflowException exception)
         {

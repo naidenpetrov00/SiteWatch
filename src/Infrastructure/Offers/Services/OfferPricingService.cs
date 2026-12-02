@@ -319,6 +319,7 @@ public sealed class OfferPricingService(
     {
         var offer = await dbContext.Offers
             .AsNoTrackingWithIdentityResolution()
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .ThenInclude(section => section.ProductRequirements)

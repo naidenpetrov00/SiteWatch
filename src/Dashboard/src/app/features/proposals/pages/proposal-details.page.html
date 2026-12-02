@@ -176,6 +176,7 @@
           </div>
         </article>
       }
+      <app-offer-manual-items heading="Manual Activities" [items]="manualActivities()" />
     </section>
 
     <section class="proposal-page__panel" aria-labelledby="proposal-products-heading">
@@ -205,17 +206,19 @@
           </tbody>
         </table>
       </div>
+      <app-offer-manual-items heading="Manual Products and Materials" [items]="manualProducts()" />
     </section>
 
     <section class="proposal-page__panel proposal-page__totals" aria-labelledby="proposal-totals-heading">
       <h2 id="proposal-totals-heading">Commercial Summary</h2>
+      @let exact = current.exactTotals;
       <dl>
-        <div><dt>Activities subtotal</dt><dd>{{ formatMoney(current.activitySubtotalBeforeDiscount) }}</dd></div>
-        <div><dt>Activity discount ({{ current.activityDiscountPercentage }}%)</dt><dd>−{{ formatMoney(current.activityDiscountAmount) }}</dd></div>
-        <div><dt>Activities total</dt><dd>{{ formatMoney(current.activityTotalAfterDiscount) }}</dd></div>
-        <div><dt>Products subtotal</dt><dd>{{ formatMoney(current.productSubtotalBeforeDiscount) }}</dd></div>
-        <div><dt>Product discount ({{ current.productDiscountPercentage }}%)</dt><dd>−{{ formatMoney(current.productDiscountAmount) }}</dd></div>
-        <div><dt>Products total</dt><dd>{{ formatMoney(current.productTotalAfterDiscount) }}</dd></div>
+        <div><dt>Activities subtotal</dt><dd>{{ formatMoney(exact?.activitySubtotalBeforeDiscount ?? current.activitySubtotalBeforeDiscount) }}</dd></div>
+        <div><dt>Activity discount ({{ exact?.activityDiscountPercentage ?? current.activityDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.activityDiscountAmount ?? current.activityDiscountAmount) }}</dd></div>
+        <div><dt>Activities total</dt><dd>{{ formatMoney(exact?.activityTotalAfterDiscount ?? current.activityTotalAfterDiscount) }}</dd></div>
+        <div><dt>Products subtotal</dt><dd>{{ formatMoney(exact?.productSubtotalBeforeDiscount ?? current.productSubtotalBeforeDiscount) }}</dd></div>
+        <div><dt>Product discount ({{ exact?.productDiscountPercentage ?? current.productDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.productDiscountAmount ?? current.productDiscountAmount) }}</dd></div>
+        <div><dt>Products total</dt><dd>{{ formatMoney(exact?.productTotalAfterDiscount ?? current.productTotalAfterDiscount) }}</dd></div>
         <div class="proposal-page__grand-total">
           <dt>
             Proposal total
@@ -223,7 +226,7 @@
               <span>— excludes unpriced optional items</span>
             }
           </dt>
-          <dd>{{ formatMoney(current.total) }}</dd>
+          <dd>{{ formatMoney(exact?.total ?? current.total) }}</dd>
         </div>
       </dl>
     </section>

@@ -42,6 +42,15 @@ internal sealed class ExceptionMiddleware(
                 instance = context.Request.Path.Value,
             }));
         }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Offers.ManualItemRequestMetadata>() is not null)
+        {
+            await Results.Problem(
+                statusCode: ex.StatusCode,
+                title: "Invalid manual item request",
+                detail: "Supply a valid manual item with a quantity and a unit price in EUR.",
+                instance: context.Request.Path.Value).ExecuteAsync(context);
+        }
         catch (ValidationException ex)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;

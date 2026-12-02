@@ -27,6 +27,27 @@ export interface OfferDetails extends OfferSummary {
   finalizedAt: string | null;
   finalizedBy: string | null;
   activities: readonly OfferActivity[];
+  manualItems?: readonly OfferManualItem[];
+}
+
+export type OfferManualItemKind = 'activity' | 'product';
+
+export interface OfferManualItem {
+  id: string;
+  kind: OfferManualItemKind;
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface OfferManualItemInput {
+  kind: OfferManualItemKind;
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
 }
 
 export type OfferActivityMeasurementUnit = 'piece' | 'cm' | 'm' | 'm2' | 'm3';
@@ -325,6 +346,19 @@ export interface OfferCommercialTotals {
   productDiscountAmount: number | null;
   productTotalAfterDiscount: number | null;
   combinedOfferTotal: number | null;
+  exactTotals?: ExactCommercialTotals | null;
+}
+
+export interface ExactCommercialTotals {
+  activitySubtotalBeforeDiscount: string | null;
+  activityDiscountPercentage: string;
+  activityDiscountAmount: string | null;
+  activityTotalAfterDiscount: string | null;
+  productSubtotalBeforeDiscount: string | null;
+  productDiscountPercentage: string;
+  productDiscountAmount: string | null;
+  productTotalAfterDiscount: string | null;
+  total: string | null;
 }
 
 export interface UpdateOfferDiscountsRequest {

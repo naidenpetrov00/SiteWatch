@@ -8,8 +8,9 @@ import type { ClientProposalSummary } from "../types";
 import { formatProposalDateOnly, formatProposalTimestamp } from "../formatters";
 import styles from "./ProposalScreens.styles";
 
-const money = (value: number) =>
-  new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" }).format(value);
+const money = (value: number | string) => typeof value === "string"
+  ? `${value} EUR`
+  : new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" }).format(value);
 const ProposalCard = memo(function ProposalCard({
   id,
   siteId,
@@ -29,7 +30,7 @@ const ProposalCard = memo(function ProposalCard({
   status: string;
   issuedAt: string;
   validUntil: string | null;
-  total: number;
+  total: number | string;
   canRespond: boolean;
   supersededByRevisionNumber: number | null;
 }) {
@@ -76,7 +77,7 @@ export default function ProposalListScreen({ siteId }: { siteId?: string }) {
         status={item.status}
         issuedAt={item.issuedAt}
         validUntil={item.validUntil}
-        total={item.total}
+        total={item.exactTotal ?? item.total}
         canRespond={item.canRespond}
         supersededByRevisionNumber={item.supersededByRevisionNumber}
       />

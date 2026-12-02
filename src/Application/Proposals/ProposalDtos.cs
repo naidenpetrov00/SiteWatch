@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Application.Offers;
+using Application.Offers.Pricing;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
 
@@ -27,9 +30,13 @@ public sealed record ProposalSummaryDto(
     bool CanRespond,
     int? SupersededByRevisionNumber)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactTotal { get; init; }
+
     public static ProposalSummaryDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber = null) => new(
+        int? supersededByRevisionNumber = null,
+        bool hasManualItems = false) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -51,7 +58,10 @@ public sealed record ProposalSummaryDto(
         proposal.UnpricedOptionalItemCount,
         proposal.Status == ProposalStatus.Issued
             && !supersededByRevisionNumber.HasValue,
-        supersededByRevisionNumber);
+        supersededByRevisionNumber)
+        {
+            ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
+        };
 }
 
 /// <summary>Represents a complete immutable commercial Proposal snapshot.</summary>
@@ -99,6 +109,16 @@ public sealed record ProposalDetailsDto(
     IReadOnlyList<ProposalActivityDto> Activities,
     IReadOnlyList<ProposalProductLineDto> Products)
 {
+    public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExactCommercialTotalsDto? ExactTotals => ManualItems.Count > 0
+        ? ExactCommercialTotalsDto.From(
+            ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
+            ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
+            ProductDiscountAmount, ProductTotalAfterDiscount, Total)
+        : null;
+
     public static ProposalDetailsDto From(
         Proposal proposal,
         int? supersededByRevisionNumber = null) => new(
@@ -197,7 +217,11 @@ public sealed record ProposalDetailsDto(
                 line.OptionalTotal,
                 line.IsOptionalPriceExcluded,
                 line.SortOrder))
-            .ToList());
+            .ToList())
+        {
+            ManualItems = proposal.ManualItems.OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
+                .Select(OfferManualItemDto.From).ToList()
+        };
 }
 
 /// <summary>Represents one client-visible Proposal revision.</summary>
@@ -218,9 +242,13 @@ public sealed record ClientProposalSummaryDto(
     bool CanRespond,
     int? SupersededByRevisionNumber)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactTotal { get; init; }
+
     public static ClientProposalSummaryDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber) => new(
+        int? supersededByRevisionNumber,
+        bool hasManualItems = false) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -236,7 +264,10 @@ public sealed record ClientProposalSummaryDto(
         proposal.ExcludesUnpricedOptionalItems,
         proposal.Status == ProposalStatus.Issued
             && !supersededByRevisionNumber.HasValue,
-        supersededByRevisionNumber);
+        supersededByRevisionNumber)
+        {
+            ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
+        };
 }
 
 /// <summary>Represents an immutable Proposal snapshot visible to its recipient.</summary>
@@ -275,6 +306,11 @@ public sealed record ClientProposalDetailsDto(
     IReadOnlyList<ProposalActivityDto> Activities,
     IReadOnlyList<ProposalProductLineDto> Products)
 {
+    public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExactCommercialTotalsDto? ExactTotals { get; init; }
+
     public static ClientProposalDetailsDto From(
         Proposal proposal,
         int? supersededByRevisionNumber)
@@ -315,7 +351,11 @@ public sealed record ClientProposalDetailsDto(
             details.UnpricedOptionalItemCount,
             details.HasPdf,
             details.Activities,
-            details.Products);
+            details.Products)
+        {
+            ManualItems = details.ManualItems,
+            ExactTotals = details.ExactTotals
+        };
     }
 }
 

@@ -1166,6 +1166,48 @@ namespace Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Domain.Entities.OfferManualItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfferId", "SortOrder");
+
+                    b.ToTable("OfferManualItems", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.OfferProductLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2187,6 +2229,55 @@ namespace Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ProposalDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalManualItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SourceOfferManualItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId", "SortOrder");
+
+                    b.ToTable("ProposalManualItems", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.ProposalProductLine", b =>
@@ -3824,6 +3915,17 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("OfferActivity");
                 });
 
+            modelBuilder.Entity("Domain.Entities.OfferManualItem", b =>
+                {
+                    b.HasOne("Domain.Entities.Offer", "Offer")
+                        .WithMany("ManualItems")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Offer");
+                });
+
             modelBuilder.Entity("Domain.Entities.OfferProductLine", b =>
                 {
                     b.HasOne("Domain.Entities.Offer", "Offer")
@@ -4059,6 +4161,17 @@ namespace Infrastructure.Data.Migrations
                     b.HasOne("Domain.Entities.Proposal", "Proposal")
                         .WithOne("Document")
                         .HasForeignKey("Domain.Entities.ProposalDocument", "ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Proposal");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalManualItem", b =>
+                {
+                    b.HasOne("Domain.Entities.Proposal", "Proposal")
+                        .WithMany("ManualItems")
+                        .HasForeignKey("ProposalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -4477,6 +4590,8 @@ namespace Infrastructure.Data.Migrations
                 {
                     b.Navigation("Activities");
 
+                    b.Navigation("ManualItems");
+
                     b.Navigation("ProductLines");
 
                     b.Navigation("RetailerComparisons");
@@ -4520,6 +4635,8 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("Activities");
 
                     b.Navigation("Document");
+
+                    b.Navigation("ManualItems");
 
                     b.Navigation("ProductLines");
                 });

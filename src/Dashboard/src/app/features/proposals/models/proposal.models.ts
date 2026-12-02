@@ -1,3 +1,5 @@
+import type { ExactCommercialTotals, OfferManualItem } from '../../offers/models/offer.models';
+
 export type ProposalStatus = 'Draft' | 'Issued' | 'Accepted' | 'Rejected';
 
 export interface ProposalSummary {
@@ -17,6 +19,7 @@ export interface ProposalSummary {
   respondedAt: string | null;
   responseComment: string | null;
   total: number;
+  exactTotal?: string | null;
   currencyCode: 'EUR';
   excludesUnpricedOptionalItems: boolean;
   unpricedOptionalItemCount: number;
@@ -96,6 +99,8 @@ export interface ProposalDetails extends ProposalSummary {
   hasPdf: boolean;
   activities: readonly ProposalActivity[];
   products: readonly ProposalProductLine[];
+  manualItems?: readonly OfferManualItem[];
+  exactTotals?: ExactCommercialTotals | null;
 }
 
 export interface CreateProposalResponse {

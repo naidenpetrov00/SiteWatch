@@ -136,6 +136,51 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             "The activity could not be added because the Offer or catalog changed.",
             cancellationToken);
 
+    public Task<OfferManualItemDto> AddManualItemAsync(
+        AddOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var input = request.Item;
+                var item = offer.AddManualItem(
+                    input.GetKind(), input.Name!, input.Quantity, input.Unit!, input.UnitPrice!.Value);
+                dbContext.OfferManualItems.Add(item);
+                SetAuditValues(offer, isNew: false);
+                return OfferManualItemDto.From(item);
+            },
+            "The manual item could not be added because the Offer changed.",
+            cancellationToken);
+
+    public Task UpdateManualItemAsync(
+        UpdateOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var item = FindManualItem(offer, request.ItemId);
+                var input = request.Item;
+                offer.UpdateManualItem(
+                    item, input.GetKind(), input.Name!, input.Quantity, input.Unit!, input.UnitPrice!.Value);
+                SetAuditValues(offer, isNew: false);
+            },
+            "The manual item could not be updated because the Offer changed.",
+            cancellationToken);
+
+    public Task RemoveManualItemAsync(
+        RemoveOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var item = FindManualItem(offer, request.ItemId);
+                offer.RemoveManualItem(item);
+                dbContext.OfferManualItems.Remove(item);
+                SetAuditValues(offer, isNew: false);
+            },
+            "The manual item could not be removed because the Offer changed.",
+            cancellationToken);
+
     public Task RemoveActivityAsync(
         Guid siteId,
         Guid offerId,
@@ -444,6 +489,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
         var offer = await dbContext.Offers
             .AsNoTrackingWithIdentityResolution()
             .Include(item => item.Site)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .ThenInclude(section => section.ProductRequirements)
@@ -611,6 +657,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             .ThenInclude(line => line.PriceSelection)
             .Include(offer => offer.ProductLines)
             .ThenInclude(line => line.OfferProductRequirement)
+            .Include(offer => offer.ManualItems)
             .AsSplitQuery();
         var offer = await (tracked
                 ? query
@@ -683,6 +730,21 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
 
         return offer ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
     }
+
+    private async Task<Offer> LoadManualItemsForMutationAsync(
+        Guid siteId, Guid offerId, CancellationToken cancellationToken)
+    {
+        var offer = await dbContext.Offers
+            .Include(item => item.ManualItems)
+            .SingleOrDefaultAsync(item => item.Id == offerId && item.SiteId == siteId, cancellationToken)
+            ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
+        EnsureDraft(offer);
+        return offer;
+    }
+
+    private static OfferManualItem FindManualItem(Offer offer, Guid itemId) =>
+        offer.ManualItems.SingleOrDefault(item => item.Id == itemId)
+            ?? throw new NotFoundException(nameof(OfferManualItem), itemId.ToString());
 
     private async Task<Offer> GetTrackedOfferGraphAsync(
         Guid siteId,

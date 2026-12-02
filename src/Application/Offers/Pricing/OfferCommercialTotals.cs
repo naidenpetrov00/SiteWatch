@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using Domain.Entities;
+using Domain.SeedWork.Enums;
 
 namespace Application.Offers.Pricing;
 
@@ -14,7 +16,18 @@ public sealed record OfferCommercialTotalsDto(
     decimal ProductDiscountPercentage,
     decimal? ProductDiscountAmount,
     decimal? ProductTotalAfterDiscount,
-    decimal? CombinedOfferTotal);
+    decimal? CombinedOfferTotal)
+{
+    internal bool HasManualItems { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExactCommercialTotalsDto? ExactTotals => HasManualItems
+        ? ExactCommercialTotalsDto.From(
+            ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
+            ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
+            ProductDiscountAmount, ProductTotalAfterDiscount, CombinedOfferTotal)
+        : null;
+}
 
 public sealed record OfferCommercialTotalsResult(
     OfferCommercialTotalsDto Totals,
@@ -22,7 +35,10 @@ public sealed record OfferCommercialTotalsResult(
     bool ActivityTotalFailed,
     bool RequiredProductTotalFailed,
     bool OptionalProductTotalFailed,
-    bool CombinedTotalFailed);
+    bool CombinedTotalFailed)
+{
+    public bool ManualItemTotalFailed { get; init; }
+}
 
 public static class OfferCommercialTotals
 {
@@ -113,6 +129,30 @@ public static class OfferCommercialTotals
             }
         }
 
+        var manualItemTotalFailed = false;
+        foreach (var item in offer.ManualItems)
+        {
+            decimal total;
+            try
+            {
+                total = item.CalculateLineTotal();
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                manualItemTotalFailed = true;
+                continue;
+            }
+
+            if (item.Kind == OfferManualItemKind.Activity)
+            {
+                activitySubtotal = Add(activitySubtotal, total, ref activityFailed);
+            }
+            else
+            {
+                requiredSubtotal = Add(requiredSubtotal, total, ref requiredProductFailed);
+            }
+        }
+
         decimal? productSubtotal = null;
         if (requiredSubtotal.HasValue && optionalSubtotal.HasValue)
         {
@@ -125,6 +165,7 @@ public static class OfferCommercialTotals
                 optionalProductFailed = offer.ProductLines.Any(line => line.OptionalQuantity > 0m);
                 requiredProductFailed = !optionalProductFailed;
                 productComplete = false;
+                manualItemTotalFailed |= offer.ManualItems.Count > 0;
             }
         }
 
@@ -165,12 +206,22 @@ public static class OfferCommercialTotals
                 offer.ProductDiscountPercentage,
                 productDiscountAmount,
                 productTotal,
-                combinedTotal),
+                combinedTotal)
+            {
+                HasManualItems = offer.ManualItems.Count > 0
+            },
             discountsValid,
             activityFailed,
             requiredProductFailed,
             optionalProductFailed,
-            combinedTotalFailed);
+            combinedTotalFailed)
+        {
+            ManualItemTotalFailed = manualItemTotalFailed || (offer.ManualItems.Count > 0
+                && (requiredProductFailed || activitySubtotal > OfferManualItem.MaximumAmount
+                    || requiredSubtotal > OfferManualItem.MaximumAmount || optionalSubtotal > OfferManualItem.MaximumAmount
+                    || productSubtotal > OfferManualItem.MaximumAmount
+                    || combinedTotal > OfferManualItem.MaximumAmount))
+        };
     }
 
     private static bool TryProductTotal(

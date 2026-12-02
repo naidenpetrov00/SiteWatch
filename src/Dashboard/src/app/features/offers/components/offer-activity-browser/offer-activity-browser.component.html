@@ -5,6 +5,9 @@
       <h2 id="offer-activity-browser-heading">Add Activities</h2>
     </div>
     <div class="offer-activity-browser__tree-actions">
+      <button mat-stroked-button type="button" [disabled]="manualItemDisabled()" (click)="manualItemRequested.emit()">
+        Add Manual Item
+      </button>
       <button mat-icon-button type="button" aria-label="Expand all folders" (click)="expandAll()">
         <mat-icon>unfold_more</mat-icon>
       </button>
