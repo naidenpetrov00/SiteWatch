@@ -113,4 +113,17 @@ public sealed class OfferManualItem : BaseEntity
 
         return normalized;
     }
+
+    internal OfferManualItem CopyTo(Offer offer) => new()
+    {
+        Id = Guid.NewGuid(),
+        OfferId = offer.Id,
+        Offer = offer,
+        Kind = Kind,
+        Name = Name,
+        Quantity = Quantity,
+        Unit = Unit,
+        UnitPrice = UnitPrice,
+        SortOrder = SortOrder
+    };
 }

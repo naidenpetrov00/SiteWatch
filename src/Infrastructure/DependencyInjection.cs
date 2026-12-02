@@ -113,7 +113,8 @@ public static class DependencyInjection
         services.AddScoped<IRetailerPriceCollectionProcessor, RetailerPriceCollectionProcessor>();
         services.AddScoped<IActivityCatalogService, ActivityCatalogService>();
         services.AddScoped<IActivityRequirementService, ActivityRequirementService>();
-        services.AddScoped<IOfferService, OfferService>();
+        services.AddScoped<OfferService>();
+        services.AddScoped<IOfferService>(provider => provider.GetRequiredService<OfferService>());
         services.AddScoped<IOfferPricingService, OfferPricingService>();
         services.AddScoped<ProposalPdfRenderer>();
         services.AddScoped<ProposalDocumentBlobStorage>();

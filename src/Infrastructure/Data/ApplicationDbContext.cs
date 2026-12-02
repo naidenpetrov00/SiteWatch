@@ -65,6 +65,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         Set<OfferProductPriceSelection>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
+    public DbSet<ProposalChangeRequest> ProposalChangeRequests => Set<ProposalChangeRequest>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
     public DbSet<ProposalActivity> ProposalActivities => Set<ProposalActivity>();
     public DbSet<ProposalActivitySection> ProposalActivitySections =>

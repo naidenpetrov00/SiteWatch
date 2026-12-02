@@ -21,6 +21,11 @@
         </p>
       </div>
 
+      @if (currentOffer.revisionProposalId; as revisionId) {
+        <button mat-flat-button type="button" (click)="returnToRevision(revisionId)">
+          {{ currentOffer.status === 'Draft' ? 'Back to Revision Draft' : 'Back to Proposal Revision' }}
+        </button>
+      }
       <span
         class="offer-workspace__status"
         [class.offer-workspace__status--archived]="currentOffer.status === 'Archived'"
@@ -38,6 +43,21 @@
       <p class="offer-workspace__feedback offer-workspace__feedback--error" role="alert">
         {{ pageError() }}
       </p>
+    }
+
+    @if (revisionDraft(); as revision) {
+      <section class="offer-workspace__panel" aria-labelledby="revision-copy-heading">
+        <h2 id="revision-copy-heading">Proposal #{{ revision.numberId }} · Revision {{ revision.revisionNumber }}</h2>
+        @if (revision.baseRevisionNumber) { <p>Based on revision {{ revision.baseRevisionNumber }}</p> }
+        @if (revision.linkedChangeRequest; as change) {
+          <app-proposal-change-request [request]="change" />
+        }
+        @if (revision.openChangeRequest; as change) {
+          @if (change.id !== revision.linkedChangeRequest?.id) {
+            <app-proposal-change-request [request]="change" />
+          }
+        }
+      </section>
     }
 
     <div class="offer-workspace__layout">
@@ -90,25 +110,27 @@
               >
                 {{ isSaving() ? 'Saving…' : 'Save Details' }}
               </button>
-              <button
-                mat-flat-button
-                color="primary"
-                type="button"
-                [disabled]="isSaving() || isArchiving() || isFinalizing() || isManualItemMutating()"
-                (click)="confirmFinalize()"
-              >
-                Finalize Offer
-              </button>
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="isSaving() || isArchiving() || isFinalizing()"
-                (click)="confirmArchive()"
-              >
-                {{ isArchiving() ? 'Archiving…' : 'Archive Offer' }}
-              </button>
+              @if (!currentOffer.revisionProposalId) {
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="isSaving() || isArchiving() || isFinalizing() || isManualItemMutating()"
+                  (click)="confirmFinalize()"
+                >
+                  Finalize Offer
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="isSaving() || isArchiving() || isFinalizing()"
+                  (click)="confirmArchive()"
+                >
+                  {{ isArchiving() ? 'Archiving…' : 'Archive Offer' }}
+                </button>
+              }
             </div>
-          } @else if (currentOffer.status !== 'Archived') {
+          } @else if (!currentOffer.revisionProposalId && currentOffer.status !== 'Archived') {
             <div class="offer-workspace__form-actions">
               <button
                 mat-stroked-button
@@ -229,70 +251,86 @@
       />
     </section>
 
-    <section class="offer-workspace__panel offer-workspace__proposals" aria-labelledby="offer-proposals-heading">
-      <div class="offer-workspace__section-heading">
-        <div>
-          <p class="offer-workspace__eyebrow">Stage 5</p>
-          <h2 id="offer-proposals-heading">Proposal History</h2>
+    @if (!currentOffer.revisionProposalId) {
+      <section class="offer-workspace__panel offer-workspace__proposals" aria-labelledby="offer-proposals-heading">
+        <div class="offer-workspace__section-heading">
+          <div>
+            <p class="offer-workspace__eyebrow">Stage 5</p>
+            <h2 id="offer-proposals-heading">Proposal History</h2>
+          </div>
+          @if (currentOffer.status === 'Finalized' && canCreateProposal()) {
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="isCreatingProposal()"
+              (click)="createProposal()"
+            >
+              {{ isCreatingProposal() ? 'Creating…' : 'Create Proposal' }}
+            </button>
+          }
         </div>
-        @if (currentOffer.status === 'Finalized' && canCreateProposal()) {
-          <button
-            mat-flat-button
-            color="primary"
-            type="button"
-            [disabled]="isCreatingProposal()"
-            (click)="createProposal()"
-          >
-            {{ isCreatingProposal() ? 'Creating…' : (proposals().length === 0 ? 'Create Proposal' : 'Create Revision') }}
-          </button>
+
+        @if (latestProposal(); as latest) {
+          @if (latest.status === 'Issued' || latest.status === 'Rejected') {
+            <button mat-flat-button type="button" [disabled]="isStartingRevision()" (click)="startRevision(latest.id)">
+              {{ activeProposalDraft() ? 'Continue Revision' : 'Create Revision' }}
+            </button>
+          }
         }
-      </div>
 
-      @if (latestProposal()?.status === 'Accepted') {
-        <p class="offer-workspace__readonly-note">
-          The latest Proposal revision was accepted. No further revision can be created.
-        </p>
-      }
+        @if (latestProposal()?.status === 'Accepted') {
+          <p class="offer-workspace__readonly-note">
+            The latest Proposal revision was accepted. No further revision can be created.
+          </p>
+        }
 
-      @if (isLoadingProposals()) {
-        <p class="offer-workspace__feedback" aria-live="polite">Loading Proposal history…</p>
-      } @else if (hasProposalLoadError()) {
-        <p class="offer-workspace__feedback offer-workspace__feedback--error" role="alert">
-          Proposal history could not be loaded.
-        </p>
-      } @else if (proposals().length === 0) {
-        <p class="offer-workspace__readonly-note">
-          @if (currentOffer.status === 'Finalized') {
-            No Proposal revisions have been created from this Offer.
-          } @else {
-            Finalize the Offer before creating a Proposal.
-          }
-        </p>
-      } @else {
-        <div class="offer-workspace__proposal-list">
-          @for (proposal of proposals(); track proposal.id) {
-            <article class="offer-workspace__proposal-row">
-              <div>
-                <strong>Proposal #{{ proposal.numberId }} · Revision {{ proposal.revisionNumber }}</strong>
-                <span>
-                  {{ proposal.status }} · {{ formatMoney(proposal.exactTotal ?? proposal.total) }}
-                  @if (proposal.supersededByRevisionNumber) {
-                    · superseded by revision {{ proposal.supersededByRevisionNumber }}
-                  } @else if (proposal.canRespond) {
-                    · awaiting client response
-                  }
-                  @if (proposal.excludesUnpricedOptionalItems) {
-                    · excludes unpriced optional items
-                  }
-                </span>
-              </div>
-              <button mat-stroked-button type="button" (click)="openProposal(proposal.id)">
-                View
-              </button>
-            </article>
-          }
-        </div>
-      }
-    </section>
+        @if (isLoadingProposals()) {
+          <p class="offer-workspace__feedback" aria-live="polite">Loading Proposal history…</p>
+        } @else if (hasProposalLoadError()) {
+          <p class="offer-workspace__feedback offer-workspace__feedback--error" role="alert">
+            Proposal history could not be loaded.
+          </p>
+        } @else if (proposals().length === 0) {
+          <p class="offer-workspace__readonly-note">
+            @if (currentOffer.status === 'Finalized') {
+              No Proposal revisions have been created from this Offer.
+            } @else {
+              Finalize the Offer before creating a Proposal.
+            }
+          </p>
+        } @else {
+          <div class="offer-workspace__proposal-list">
+            @for (proposal of proposals(); track proposal.id) {
+              <article class="offer-workspace__proposal-row">
+                <div>
+                  <strong>Proposal #{{ proposal.numberId }} · Revision {{ proposal.revisionNumber }}</strong>
+                  <span>
+                    {{ proposal.status }}
+                    @if (proposal.issuedAt || proposal.revisionNumber === 1) {
+                      · {{ formatMoney(proposal.exactTotal ?? proposal.total) }}
+                    }
+                    @if (proposal.hasOpenChangeRequest) {
+                      · Changes Requested
+                    }
+                    @if (proposal.supersededByRevisionNumber && (proposal.status === 'Issued' || proposal.status === 'Rejected')) {
+                      · superseded by revision {{ proposal.supersededByRevisionNumber }}
+                    } @else if (proposal.canRespond) {
+                      · awaiting client response
+                    }
+                    @if (proposal.excludesUnpricedOptionalItems) {
+                      · excludes unpriced optional items
+                    }
+                  </span>
+                </div>
+                <button mat-stroked-button type="button" (click)="openProposal(proposal.id)">
+                  View
+                </button>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    }
   }
 </main>

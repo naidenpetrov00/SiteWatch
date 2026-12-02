@@ -138,13 +138,7 @@ export class OffersService {
   readonly offerDetailsQuery = injectQuery<OfferDetails>(() => {
     const route = this.detailRoute();
     return {
-      queryKey: [
-        'offers',
-        'site',
-        route.siteId,
-        'detail',
-        route.offerId
-      ] as const,
+      queryKey: this.detailsQueryKey(route.siteId, route.offerId),
       queryFn: () =>
         firstValueFrom(
           this.http.get<OfferDetails>(
@@ -823,6 +817,18 @@ export class OffersService {
     ]);
   }
 
+  async refreshRevisionCopy(siteId: string, offerId: string): Promise<void> {
+    const keys = [
+      this.detailsQueryKey(siteId, offerId),
+      this.pricingQueryKey(siteId, offerId),
+      this.readinessQueryKey(siteId, offerId),
+      this.onlineCollectionOptionsKey(siteId, offerId),
+      this.onlineCollectionRunsKey(siteId, offerId)
+    ];
+    // Drop cached Draft data immediately and refetch active workspace queries.
+    await Promise.all(keys.map(queryKey => this.queryClient.resetQueries({ queryKey, exact: true })));
+  }
+
   private async invalidateSiteOffers(siteId: string): Promise<void> {
     await this.queryClient.invalidateQueries({
       queryKey: ['offers', 'site', siteId]
@@ -971,6 +977,10 @@ export class OffersService {
             }
           : matrix
     );
+  }
+
+  private detailsQueryKey(siteId: string, offerId: string) {
+    return ['offers', 'site', siteId, 'detail', offerId] as const;
   }
 
   private readinessQueryKey(siteId: string, offerId: string) {

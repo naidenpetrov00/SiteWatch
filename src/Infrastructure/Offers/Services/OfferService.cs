@@ -432,6 +432,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             async () =>
             {
                 var offer = await GetTrackedOfferAsync(siteId, offerId, cancellationToken);
+                EnsureOrdinaryOffer(offer);
                 if (offer.Archive())
                 {
                     SetAuditValues(offer, isNew: false);
@@ -465,6 +466,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
                     offerId,
                     tracked: true,
                     cancellationToken: cancellationToken);
+                EnsureOrdinaryOffer(offer);
                 var readiness = await EvaluateReadinessAsync(offer, cancellationToken);
                 if (!readiness.CanFinalize)
                 {
@@ -630,7 +632,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
 
         var result = await dbContext.Offers
             .AsNoTracking()
-            .Where(offer => offer.SiteId == request.SiteId)
+            .Where(offer => offer.SiteId == request.SiteId && offer.RevisionProposalId == null)
             .ToPagedResultAsync<Offer, Offer, SiteOffersQuery>(
                 request,
                 SiteOffersQuery.Table,
@@ -643,13 +645,23 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             result.TotalCount);
     }
 
-    private async Task<Offer> LoadFinalizationOfferAsync(
+    private static void EnsureOrdinaryOffer(Offer offer)
+    {
+        if (offer.RevisionProposalId.HasValue)
+        {
+            throw new OfferConflictException("Manage this Offer from its Proposal revision draft.");
+        }
+    }
+
+    internal async Task<Offer> LoadFinalizationOfferAsync(
         Guid siteId,
         Guid offerId,
         bool tracked,
         CancellationToken cancellationToken)
     {
         var query = dbContext.Offers
+            .Include(offer => offer.Site)
+            .Include(offer => offer.RetailerComparisons)
             .Include(offer => offer.Activities)
             .ThenInclude(activity => activity.Sections)
             .ThenInclude(section => section.ProductRequirements)
@@ -668,7 +680,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
         return offer ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
     }
 
-    private async Task<OfferFinalizationReadinessDto> EvaluateReadinessAsync(
+    internal async Task<OfferFinalizationReadinessDto> EvaluateReadinessAsync(
         Offer offer,
         CancellationToken cancellationToken)
     {

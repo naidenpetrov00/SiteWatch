@@ -1,6 +1,6 @@
 import type { ExactCommercialTotals, OfferManualItem } from '../../offers/models/offer.models';
 
-export type ProposalStatus = 'Draft' | 'Issued' | 'Accepted' | 'Rejected';
+export type ProposalStatus = 'Draft' | 'Issued' | 'Accepted' | 'Rejected' | 'Discarded';
 
 export interface ProposalSummary {
   id: string;
@@ -24,6 +24,7 @@ export interface ProposalSummary {
   excludesUnpricedOptionalItems: boolean;
   unpricedOptionalItemCount: number;
   canRespond: boolean;
+  hasOpenChangeRequest?: boolean;
   supersededByRevisionNumber: number | null;
 }
 
@@ -81,7 +82,18 @@ export interface ProposalDetails extends ProposalSummary {
   siteNumberId: number;
   siteName: string;
   siteAddress: string;
-  sourceOfferFinalizedAt: string;
+  sourceOfferFinalizedAt: string | null;
+  baseProposalId: string | null;
+  baseRevisionNumber: number | null;
+  workingOfferId: string | null;
+  historyOfferId: string | null;
+  activeRevisionDraftId: string | null;
+  canStartRevision: boolean;
+  changeSummary: string | null;
+  discardReason: string | null;
+  openChangeRequest: ProposalChangeRequest | null;
+  linkedChangeRequest: ProposalChangeRequest | null;
+  changeRequests: readonly ProposalChangeRequest[];
   recipientUserId: string;
   publicNotes: string | null;
   paymentTerms: string | null;
@@ -113,6 +125,7 @@ export interface UpdateProposalMetadataRequest {
   validUntil: string | null;
   publicNotes: string | null;
   paymentTerms: string | null;
+  changeSummary?: string | null;
 }
 
 export interface ProposalPdfAccess {
@@ -120,4 +133,33 @@ export interface ProposalPdfAccess {
   fileName: string;
   contentType: string;
   expiresAt: string;
+}
+
+
+export interface ProposalChangeRequest {
+  id: string;
+  proposalId: string;
+  revisionNumber: number;
+  authorDisplayName: string;
+  requestedAt: string;
+  comment: string;
+  status: 'Open' | 'Withdrawn' | 'ResolvedByClarification' | 'ResolvedByRevision' | 'ClosedByRejection';
+  closedAt: string | null;
+  clarification: string | null;
+  issuedRevisionId: string | null;
+}
+
+export interface ProposalRevisionReview {
+  version: string;
+  baseRevisionNumber: number;
+  baseStatus: ProposalStatus;
+  validUntil: string | null;
+  publicNotes: string | null;
+  paymentTerms: string | null;
+  changeSummary: string | null;
+  commercialTotals: ExactCommercialTotals;
+  blockingReasons: readonly string[];
+  warnings: readonly string[];
+  linkedRequest: ProposalChangeRequest | null;
+  latestRequest: ProposalChangeRequest | null;
 }

@@ -1039,6 +1039,9 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<Guid?>("RevisionProposalId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1061,6 +1064,10 @@ namespace Infrastructure.Data.Migrations
 
                     b.HasIndex("NumberId")
                         .IsUnique();
+
+                    b.HasIndex("RevisionProposalId")
+                        .IsUnique()
+                        .HasFilter("[RevisionProposalId] IS NOT NULL");
 
                     b.HasIndex("SiteId");
 
@@ -1261,6 +1268,9 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ProposalSortOrder")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("RequiredQuantity")
                         .HasPrecision(28, 8)
@@ -1938,6 +1948,13 @@ namespace Infrastructure.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("ChangeRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangeSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTimeOffset>("Created")
                         .HasColumnType("datetimeoffset");
 
@@ -1948,6 +1965,10 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("DiscardReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<DateTimeOffset?>("FirstViewedAt")
                         .HasColumnType("datetimeoffset");
@@ -1973,6 +1994,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<string>("PaymentTerms")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("PreviousProposalId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("ProductDiscountAmount")
                         .HasPrecision(18, 2)
@@ -2045,7 +2069,7 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("SiteNumberId")
                         .HasColumnType("int");
 
-                    b.Property<DateTimeOffset>("SourceOfferFinalizedAt")
+                    b.Property<DateTimeOffset?>("SourceOfferFinalizedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("SourceOfferId")
@@ -2071,19 +2095,27 @@ namespace Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceOfferId")
+                    b.HasIndex("ChangeRequestId");
+
+                    b.HasIndex("NumberId")
                         .IsUnique()
                         .HasFilter("[Status] = N'Draft'");
 
+                    b.HasIndex("PreviousProposalId");
+
+                    b.HasIndex("SourceOfferId");
+
                     b.HasIndex("NumberId", "RevisionNumber")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Status] <> N'Discarded'");
 
                     b.HasIndex("SiteId", "NumberId");
 
-                    b.HasIndex("SourceOfferId", "RevisionNumber")
-                        .IsUnique();
-
                     b.HasIndex("SiteId", "RecipientUserId", "IssuedAt");
+
+                    b.HasIndex(new[] { "SourceOfferId" }, "IX_Proposals_InitialOffer")
+                        .IsUnique()
+                        .HasFilter("[RevisionNumber] = 1");
 
                     b.ToTable("Proposals", null, t =>
                         {
@@ -2091,7 +2123,7 @@ namespace Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_Proposals_InteractionTimestamps", "([FirstViewedAt] IS NULL OR ([IssuedAt] IS NOT NULL AND [FirstViewedAt] >= [IssuedAt])) AND ([RespondedAt] IS NULL OR ([IssuedAt] IS NOT NULL AND [RespondedAt] >= [IssuedAt]))");
 
-                            t.HasCheckConstraint("CK_Proposals_ResponseMetadata", "(([Status] IN (N'Draft', N'Issued') AND [RespondedAt] IS NULL AND [RespondedByUserId] IS NULL AND [ResponseComment] IS NULL) OR ([Status] IN (N'Accepted', N'Rejected') AND [RespondedAt] IS NOT NULL AND [RespondedByUserId] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_Proposals_ResponseMetadata", "(([Status] IN (N'Draft', N'Issued', N'Discarded') AND [RespondedAt] IS NULL AND [RespondedByUserId] IS NULL AND [ResponseComment] IS NULL) OR ([Status] IN (N'Accepted', N'Rejected') AND [RespondedAt] IS NOT NULL AND [RespondedByUserId] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_Proposals_RevisionNumber", "[RevisionNumber] > 0");
 
@@ -2183,6 +2215,65 @@ namespace Infrastructure.Data.Migrations
                     b.HasIndex("ProposalActivityId", "SortOrder");
 
                     b.ToTable("ProposalActivitySections", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalChangeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AuthorDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AuthorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Clarification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("IssuedRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IssuedRevisionId");
+
+                    b.HasIndex("ProposalId", "RequestedAt");
+
+                    b.HasIndex(new[] { "ProposalId" }, "IX_ProposalChangeRequests_Open")
+                        .IsUnique()
+                        .HasFilter("[Status] = N'Open'");
+
+                    b.ToTable("ProposalChangeRequests", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.ProposalDocument", b =>
@@ -4117,6 +4208,16 @@ namespace Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Domain.Entities.Proposal", b =>
                 {
+                    b.HasOne("Domain.Entities.ProposalChangeRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousProposalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Entities.Site", "Site")
                         .WithMany()
                         .HasForeignKey("SiteId")
@@ -4154,6 +4255,20 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ProposalActivity");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalChangeRequest", b =>
+                {
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Domain.Entities.ProposalDocument", b =>

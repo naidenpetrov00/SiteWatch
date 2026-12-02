@@ -80,6 +80,30 @@ export const useRespondToProposal = () => {
   });
 };
 
+type ChangeRequestAction = { siteId: string; proposalId: string } & (
+  { action: "request"; comment: string } |
+  { action: "withdraw"; requestId: string }
+);
+
+export const useProposalChangeRequest = () => {
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ChangeRequestAction): Promise<ClientProposalDetails> => {
+      const { siteId, proposalId } = input;
+      const options = { headers: authHeaders(accessToken!) };
+
+      return input.action === "request"
+        ? api.post<unknown, ClientProposalDetails>(paths.proposals.requestChanges(siteId, proposalId), { comment: input.comment }, options)
+        : api.patch<unknown, ClientProposalDetails>(paths.proposals.withdrawChanges(siteId, proposalId, input.requestId), null, options);
+    },
+    onSuccess: (proposal, { siteId, proposalId }) => {
+      queryClient.setQueryData(proposalKeys.detail(siteId, proposalId), proposal);
+      return queryClient.invalidateQueries({ queryKey: proposalKeys.site(siteId) });
+    },
+  });
+};
+
 export const useShareProposalPdf = () => {
   const { accessToken } = useAuth();
   return useMutation({

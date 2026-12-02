@@ -38,6 +38,7 @@ import { OffersService } from '../services/offers.service';
 import { getOfferError } from '../utils/offer-error';
 import { ProposalsService } from '../../proposals/services/proposals.service';
 import { getProposalError } from '../../proposals/utils/proposal-error';
+import { ProposalChangeRequestComponent } from '../../proposals/components/proposal-change-request.component';
 
 @Component({
   selector: 'app-offer-workspace-page',
@@ -51,6 +52,7 @@ import { getProposalError } from '../../proposals/utils/proposal-error';
     OfferManualItemsComponent,
     OfferPricingMatrixComponent,
     OfferSelectedActivitiesComponent,
+    ProposalChangeRequestComponent,
     ReactiveFormsModule,
     RouterLink
   ],
@@ -95,12 +97,18 @@ export class OfferWorkspacePage {
   readonly proposals = computed(
     () => this.proposalsService.historyQuery.data() ?? []
   );
-  readonly hasDraftProposal = computed(() =>
-    this.proposals().some((proposal) => proposal.status === 'Draft')
+  readonly activeProposalDraft = computed(() =>
+    this.proposals().find(proposal => proposal.status === 'Draft')
   );
-  readonly latestProposal = computed(() => this.proposals().at(0) ?? null);
+  readonly latestProposal = computed(() =>
+    this.proposals().find(proposal => proposal.issuedAt !== null)
+  );
+  readonly revisionDraft = computed(() => {
+    const draft = this.proposalsService.detailQuery.data();
+    return draft?.id === this.offer()?.revisionProposalId ? draft : undefined;
+  });
   readonly canCreateProposal = computed(() =>
-    !this.hasDraftProposal() && this.latestProposal()?.status !== 'Accepted'
+    this.proposalsService.historyQuery.isSuccess() && this.proposals().length === 0
   );
   readonly metadataForm = this.formBuilder.group({
     title: ['', [Validators.maxLength(200)]],
@@ -112,8 +120,14 @@ export class OfferWorkspacePage {
       this.offersService.configureDetails(this.siteId(), this.offerId())
     );
     effect(() =>
-      this.proposalsService.configureHistory(this.siteId(), this.offerId())
+      this.proposalsService.configureHistory(this.siteId(), this.offer()?.revisionProposalId ? '' : this.offerId())
     );
+    effect(() => {
+      const revisionId = this.offer()?.revisionProposalId;
+      if (revisionId) {
+        this.proposalsService.configureDetail(this.siteId(), revisionId);
+      }
+    });
     effect(() => {
       const offer = this.offer();
       if (!offer) {
@@ -170,7 +184,7 @@ export class OfferWorkspacePage {
 
   async confirmFinalize(): Promise<void> {
     const offer = this.offer();
-    if (!offer || offer.status !== 'Draft' || this.isFinalizing()) {
+    if (!offer || offer.revisionProposalId || offer.status !== 'Draft' || this.isFinalizing()) {
       return;
     }
 
@@ -213,7 +227,7 @@ export class OfferWorkspacePage {
 
   async confirmArchive(): Promise<void> {
     const offer = this.offer();
-    if (!offer || offer.status === 'Archived') {
+    if (!offer || offer.revisionProposalId || offer.status === 'Archived') {
       return;
     }
 
@@ -283,6 +297,7 @@ export class OfferWorkspacePage {
     const offer = this.offer();
     if (
       !offer ||
+      offer.revisionProposalId ||
       offer.status !== 'Finalized' ||
       !this.canCreateProposal() ||
       this.proposalsService.createMutation.isPending()
@@ -307,6 +322,41 @@ export class OfferWorkspacePage {
         getProposalError(error, 'The draft Proposal could not be created.')
       );
     }
+  }
+
+  readonly isStartingRevision = signal(false);
+
+  async startRevision(baseId: string): Promise<void> {
+    if (this.offer()?.revisionProposalId || this.isStartingRevision()) {
+      return;
+    }
+
+    this.clearFeedback();
+    this.isStartingRevision.set(true);
+    try {
+      const draft = await this.proposalsService.startRevision(this.siteId(), baseId);
+      await this.openProposal(draft.id);
+    } catch (error) {
+      this.pageError.set(getProposalError(error));
+    } finally {
+      this.isStartingRevision.set(false);
+    }
+  }
+
+  async returnToRevision(revisionId: string): Promise<void> {
+    if (this.metadataForm.dirty || this.pricingMatrix()?.hasUnsavedEdits() ||
+        this.commercialSummary()?.hasUnsavedEdits() || this.selectedActivities()?.hasUnsavedEdits()) {
+      this.pageError.set('Save or cancel unsaved Offer edits before returning to the revision.');
+      return;
+    }
+    if (this.isSaving() || this.pricingMatrix()?.isMutating() || this.commercialSummary()?.isMutating() ||
+        this.selectedActivities()?.isMutating() || this.isManualItemMutating() ||
+        this.offersService.addActivityMutation.isPending()) {
+      this.pageError.set('Wait for the current Offer change to finish before returning to the revision.');
+      return;
+    }
+
+    await this.openProposal(revisionId);
   }
 
   async openProposal(proposalId: string): Promise<void> {

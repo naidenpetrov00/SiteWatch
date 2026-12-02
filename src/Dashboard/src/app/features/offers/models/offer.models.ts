@@ -18,6 +18,7 @@ export interface OfferSummary {
 }
 
 export interface OfferDetails extends OfferSummary {
+  revisionProposalId?: string | null;
   siteNumberId: number;
   siteName: string;
   siteAddress: string;

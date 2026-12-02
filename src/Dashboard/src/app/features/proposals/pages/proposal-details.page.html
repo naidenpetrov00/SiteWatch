@@ -5,8 +5,8 @@
       <span aria-hidden="true">/</span>
       <a [routerLink]="['/sites', current.siteId, 'offers']">Site Offers</a>
       <span aria-hidden="true">/</span>
-      <a [routerLink]="['/sites', current.siteId, 'offers', current.sourceOfferId]">
-        Offer #{{ current.sourceOfferNumberId }}
+      <a [routerLink]="['/sites', current.siteId, 'offers', current.historyOfferId ?? current.sourceOfferId]">
+        Proposal History
       </a>
     </nav>
   }
@@ -24,7 +24,9 @@
         <h1>Proposal #{{ current.numberId }}</h1>
         <p>Revision {{ current.revisionNumber }} · Source Offer #{{ current.sourceOfferNumberId }}</p>
       </div>
-      <span class="proposal-page__status">{{ current.status }}</span>
+      <span class="proposal-page__status">
+        {{ current.openChangeRequest && current.status === 'Issued' ? 'Changes Requested' : current.status }}
+      </span>
     </header>
 
     @if (pageMessage()) {
@@ -38,13 +40,82 @@
       </p>
     }
 
+    <div class="proposal-page__actions">
+      @if (current.canStartRevision) {
+        <button mat-flat-button type="button" [disabled]="workflowPending()" (click)="startRevision(current)">
+          {{ current.activeRevisionDraftId ? 'Continue Revision' : 'Create Revision' }}
+        </button>
+      }
+      @if (current.workingOfferId; as offerId) {
+        <a mat-flat-button [routerLink]="['/sites', current.siteId, 'offers', offerId]" [disabled]="workflowPending()">
+          {{ isDraft() ? 'Edit Line Items' : 'View Line Items' }}
+        </a>
+      } @else if (isDraft() && current.revisionNumber > 1 && current.baseProposalId) {
+        <button mat-flat-button type="button" [disabled]="workflowPending() || metadataForm.dirty"
+                (click)="startRevision(current)">Continue Revision</button>
+      }
+      @if (current.baseProposalId) {
+        <a mat-stroked-button [routerLink]="['/sites', current.siteId, 'proposals', current.baseProposalId]">
+          View Base Revision
+        </a>
+      }
+    </div>
+
+    @if (current.discardReason) {
+      <p class="proposal-page__warning">Draft discarded · {{ current.discardReason }}</p>
+    }
+
+    @if (current.changeRequests.length || current.linkedChangeRequest || (isDraft() && current.openChangeRequest)) {
+      <section class="proposal-page__panel" aria-labelledby="change-requests-heading">
+        <h2 id="change-requests-heading">Change Requests</h2>
+        @if (current.linkedChangeRequest; as linked) {
+          <app-proposal-change-request [request]="linked" />
+        }
+        @if (current.openChangeRequest; as change) {
+          @if (isDraft() && change.id !== current.linkedChangeRequest?.id) {
+            <app-proposal-change-request [request]="change" />
+            @if (current.workingOfferId) {
+              <button mat-stroked-button type="button" [disabled]="workflowPending()"
+                      (click)="linkChangeRequest(current, change.id)">Link Open Request</button>
+            }
+          }
+        }
+        @for (change of current.changeRequests; track change.id) {
+          <app-proposal-change-request [request]="change" />
+          @if (current.canStartRevision && change.status === 'Open') {
+            @if (clarificationRequestId() === change.id) {
+              <form (ngSubmit)="clarifyChanges(current, change.id)">
+                <mat-form-field appearance="outline">
+                  <mat-label>Clarification</mat-label>
+                  <textarea matInput rows="3" maxlength="2000" [formControl]="clarification"></textarea>
+                </mat-form-field>
+                <button mat-stroked-button type="submit" [disabled]="workflowPending() || clarification.invalid">
+                  Reply and Resolve
+                </button>
+                <button mat-button type="button" [disabled]="workflowPending()" (click)="cancelClarification()">
+                  Cancel
+                </button>
+              </form>
+            } @else {
+              <button mat-stroked-button type="button" [disabled]="workflowPending()" (click)="beginClarification(change.id)">
+                Add Clarification
+              </button>
+            }
+          }
+          @if (change.issuedRevisionId) {
+            <a [routerLink]="['/sites', current.siteId, 'proposals', change.issuedRevisionId]">View Issued Revision</a>
+          }
+        }
+      </section>
+    }
+
     @if (current.excludesUnpricedOptionalItems) {
       <aside class="proposal-page__warning" role="note">
         This Proposal total excludes {{ current.unpricedOptionalItemCount }} unpriced optional
         {{ current.unpricedOptionalItemCount === 1 ? 'item' : 'items' }}.
       </aside>
     }
-    @if (current.supersededByRevisionNumber) {
+    @if (current.supersededByRevisionNumber && current.status !== 'Discarded') {
       <aside class="proposal-page__warning" role="note">
         This revision was superseded by revision {{ current.supersededByRevisionNumber }}.
         It remains available for history and PDF download.
@@ -56,14 +127,19 @@
         <div class="proposal-page__section-heading">
           <h2 id="proposal-metadata-heading">Proposal Metadata</h2>
           @if (!isDraft()) {
-            <span>Issued Proposals are immutable.</span>
+            <span>Read-only</span>
           }
         </div>
         <form [formGroup]="metadataForm" (ngSubmit)="saveMetadata()">
           <mat-form-field appearance="outline">
             <mat-label>Valid Until</mat-label>
-            <input name="proposal-valid-until" matInput type="date" formControlName="validUntil"  autocomplete="off"/>
-            <mat-hint>Required before issue.</mat-hint>
+            <input name="proposal-valid-until" matInput type="date" formControlName="validUntil"
+                   [attr.min]="isDraft() && current.revisionNumber > 1 ? earliestRevisionDate : null" autocomplete="off"/>
+            @if (isDraft() && current.revisionNumber > 1 && current.validUntil && current.validUntil < earliestRevisionDate) {
+              <mat-hint>The inherited date has passed. Set Valid Until to today or later.</mat-hint>
+            } @else {
+              <mat-hint>Required before issue.</mat-hint>
+            }
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Public Notes</mat-label>
@@ -75,15 +151,29 @@
             <textarea matInput rows="6" maxlength="2000" formControlName="paymentTerms"></textarea>
             <mat-hint align="end">{{ metadataForm.controls.paymentTerms.value?.length ?? 0 }}/2000</mat-hint>
           </mat-form-field>
+          @if (current.revisionNumber > 1 && (isDraft() || current.changeSummary)) {
+            <mat-form-field appearance="outline">
+              <mat-label>Change Summary</mat-label>
+              <textarea matInput rows="3" maxlength="500" formControlName="changeSummary"></textarea>
+              <mat-hint>Visible to the client after issue.</mat-hint>
+            </mat-form-field>
+          }
           <div class="proposal-page__actions">
             @if (isDraft()) {
-              <button mat-flat-button color="primary" type="submit" [disabled]="metadataForm.invalid || isSaving() || isIssuing()">
+              <button mat-flat-button color="primary" type="submit" [disabled]="metadataForm.invalid || isSaving() || workflowPending()">
                 {{ isSaving() ? 'Saving…' : 'Save Metadata' }}
               </button>
-              <button mat-stroked-button type="button" [disabled]="isSaving() || isIssuing()" (click)="confirmIssue()">
-                {{ isIssuing() ? 'Issuing…' : 'Issue Proposal' }}
-              </button>
-            } @else {
+              @if (current.revisionNumber === 1 || current.workingOfferId) {
+                <button mat-stroked-button type="button" [disabled]="isSaving() || workflowPending()" (click)="confirmIssue()">
+                  {{ isIssuing() ? 'Issuing…' : (current.revisionNumber > 1 ? 'Issue Revision' : 'Issue Proposal') }}
+                </button>
+              }
+              @if (current.revisionNumber > 1) {
+                <button mat-stroked-button type="button" [disabled]="isSaving() || workflowPending()" (click)="discardRevision(current)">
+                  Discard Revision Draft
+                </button>
+              }
+            } @else if (current.hasPdf) {
               <button mat-flat-button color="primary" type="button" [disabled]="!current.hasPdf" (click)="downloadPdf()">
                 Download PDF
               </button>
@@ -104,7 +194,7 @@
           <div><dt>Last Modified</dt><dd>{{ formatDateTime(current.lastModified) }}</dd></div>
           <div>
             <dt>Source Offer Finalized</dt>
-            <dd>{{ formatDateTime(current.sourceOfferFinalizedAt) }}</dd>
+            <dd>{{ current.sourceOfferFinalizedAt ? formatDateTime(current.sourceOfferFinalizedAt) : '—' }}</dd>
           </div>
           @if (current.validUntil) {
             <div><dt>Valid Until</dt><dd>{{ formatDate(current.validUntil) }}</dd></div>
@@ -150,85 +240,87 @@
       </dl>
     </section>
 
-    <section class="proposal-page__panel" aria-labelledby="proposal-activities-heading">
-      <h2 id="proposal-activities-heading">Activities</h2>
-      @for (activity of current.activities; track activity.id) {
-        <article class="proposal-page__snapshot-group">
-          <h3>#{{ activity.activityNumberId }} · {{ activity.name }}</h3>
-          @if (activity.description) { <p>{{ activity.description }}</p> }
-          <div class="proposal-page__table-wrap">
-            <table>
-              <thead><tr><th>Section</th><th>Measurement</th><th>Pricing</th><th>Total</th></tr></thead>
-              <tbody>
-                @for (section of activity.sections; track section.id) {
-                  <tr>
-                    <td>{{ section.name ?? 'Measurement' }}</td>
-                    <td>{{ formatQuantity(section.requestedMeasurement) }} {{ section.measurementUnit }}</td>
-                    <td>
-                      @if (section.pricingMode === 'free') { Free }
-                      @else { {{ section.pricingMode }} · {{ formatMoney(section.priceAmount ?? 0) }} }
-                    </td>
-                    <td>{{ formatMoney(section.calculatedTotal) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </article>
-      }
-      <app-offer-manual-items heading="Manual Activities" [items]="manualActivities()" />
-    </section>
+    @if (!current.workingOfferId || current.issuedAt) {
+      <section class="proposal-page__panel" aria-labelledby="proposal-activities-heading">
+        <h2 id="proposal-activities-heading">Activities</h2>
+        @for (activity of current.activities; track activity.id) {
+          <article class="proposal-page__snapshot-group">
+            <h3>#{{ activity.activityNumberId }} · {{ activity.name }}</h3>
+            @if (activity.description) { <p>{{ activity.description }}</p> }
+            <div class="proposal-page__table-wrap">
+              <table>
+                <thead><tr><th>Section</th><th>Measurement</th><th>Pricing</th><th>Total</th></tr></thead>
+                <tbody>
+                  @for (section of activity.sections; track section.id) {
+                    <tr>
+                      <td>{{ section.name ?? 'Measurement' }}</td>
+                      <td>{{ formatQuantity(section.requestedMeasurement) }} {{ section.measurementUnit }}</td>
+                      <td>
+                        @if (section.pricingMode === 'free') { Free }
+                        @else { {{ section.pricingMode }} · {{ formatMoney(section.priceAmount ?? 0) }} }
+                      </td>
+                      <td>{{ formatMoney(section.calculatedTotal) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </article>
+        }
+        <app-offer-manual-items heading="Manual Activities" [items]="manualActivities()" />
+      </section>
 
-    <section class="proposal-page__panel" aria-labelledby="proposal-products-heading">
-      <h2 id="proposal-products-heading">Products</h2>
-      <div class="proposal-page__table-wrap">
-        <table>
-          <thead><tr><th>Product</th><th>Quantities</th><th>Selected Price</th><th>Totals</th></tr></thead>
-          <tbody>
-            @for (product of current.products; track product.id) {
-              <tr [class.proposal-page__excluded-row]="product.isOptionalPriceExcluded">
-                <td>
-                  #{{ product.productNumberId }} · {{ product.title }}
-                  <br />{{ product.categoryName }} · {{ product.productTypeName }}
-                </td>
-                <td>Required {{ formatQuantity(product.requiredQuantity) }}<br />Optional {{ formatQuantity(product.optionalQuantity) }}</td>
-                @if (product.isOptionalPriceExcluded) {
-                  <td colspan="2"><strong>Optional — price not included</strong></td>
-                } @else {
+      <section class="proposal-page__panel" aria-labelledby="proposal-products-heading">
+        <h2 id="proposal-products-heading">Products</h2>
+        <div class="proposal-page__table-wrap">
+          <table>
+            <thead><tr><th>Product</th><th>Quantities</th><th>Selected Price</th><th>Totals</th></tr></thead>
+            <tbody>
+              @for (product of current.products; track product.id) {
+                <tr [class.proposal-page__excluded-row]="product.isOptionalPriceExcluded">
                   <td>
-                    {{ formatMoney(product.selectedPriceAmount ?? 0) }} / {{ product.selectedPriceBasis }}
-                    @if (product.selectedRetailerDisplayName) { <br />{{ product.selectedRetailerDisplayName }} }
+                    #{{ product.productNumberId }} · {{ product.title }}
+                    <br />{{ product.categoryName }} · {{ product.productTypeName }}
                   </td>
-                  <td>Required {{ formatMoney(product.requiredTotal ?? 0) }}<br />Optional {{ formatMoney(product.optionalTotal ?? 0) }}</td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <app-offer-manual-items heading="Manual Products and Materials" [items]="manualProducts()" />
-    </section>
-
-    <section class="proposal-page__panel proposal-page__totals" aria-labelledby="proposal-totals-heading">
-      <h2 id="proposal-totals-heading">Commercial Summary</h2>
-      @let exact = current.exactTotals;
-      <dl>
-        <div><dt>Activities subtotal</dt><dd>{{ formatMoney(exact?.activitySubtotalBeforeDiscount ?? current.activitySubtotalBeforeDiscount) }}</dd></div>
-        <div><dt>Activity discount ({{ exact?.activityDiscountPercentage ?? current.activityDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.activityDiscountAmount ?? current.activityDiscountAmount) }}</dd></div>
-        <div><dt>Activities total</dt><dd>{{ formatMoney(exact?.activityTotalAfterDiscount ?? current.activityTotalAfterDiscount) }}</dd></div>
-        <div><dt>Products subtotal</dt><dd>{{ formatMoney(exact?.productSubtotalBeforeDiscount ?? current.productSubtotalBeforeDiscount) }}</dd></div>
-        <div><dt>Product discount ({{ exact?.productDiscountPercentage ?? current.productDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.productDiscountAmount ?? current.productDiscountAmount) }}</dd></div>
-        <div><dt>Products total</dt><dd>{{ formatMoney(exact?.productTotalAfterDiscount ?? current.productTotalAfterDiscount) }}</dd></div>
-        <div class="proposal-page__grand-total">
-          <dt>
-            Proposal total
-            @if (current.excludesUnpricedOptionalItems) {
-              <span>— excludes unpriced optional items</span>
-            }
-          </dt>
-          <dd>{{ formatMoney(exact?.total ?? current.total) }}</dd>
+                  <td>Required {{ formatQuantity(product.requiredQuantity) }}<br />Optional {{ formatQuantity(product.optionalQuantity) }}</td>
+                  @if (product.isOptionalPriceExcluded) {
+                    <td colspan="2"><strong>Optional — price not included</strong></td>
+                  } @else {
+                    <td>
+                      {{ formatMoney(product.selectedPriceAmount ?? 0) }} / {{ product.selectedPriceBasis }}
+                      @if (product.selectedRetailerDisplayName) { <br />{{ product.selectedRetailerDisplayName }} }
+                    </td>
+                    <td>Required {{ formatMoney(product.requiredTotal ?? 0) }}<br />Optional {{ formatMoney(product.optionalTotal ?? 0) }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
-      </dl>
-    </section>
+        <app-offer-manual-items heading="Manual Products and Materials" [items]="manualProducts()" />
+      </section>
+
+      <section class="proposal-page__panel proposal-page__totals" aria-labelledby="proposal-totals-heading">
+        <h2 id="proposal-totals-heading">Commercial Summary</h2>
+        @let exact = current.exactTotals;
+        <dl>
+          <div><dt>Activities subtotal</dt><dd>{{ formatMoney(exact?.activitySubtotalBeforeDiscount ?? current.activitySubtotalBeforeDiscount) }}</dd></div>
+          <div><dt>Activity discount ({{ exact?.activityDiscountPercentage ?? current.activityDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.activityDiscountAmount ?? current.activityDiscountAmount) }}</dd></div>
+          <div><dt>Activities total</dt><dd>{{ formatMoney(exact?.activityTotalAfterDiscount ?? current.activityTotalAfterDiscount) }}</dd></div>
+          <div><dt>Products subtotal</dt><dd>{{ formatMoney(exact?.productSubtotalBeforeDiscount ?? current.productSubtotalBeforeDiscount) }}</dd></div>
+          <div><dt>Product discount ({{ exact?.productDiscountPercentage ?? current.productDiscountPercentage }}%)</dt><dd>−{{ formatMoney(exact?.productDiscountAmount ?? current.productDiscountAmount) }}</dd></div>
+          <div><dt>Products total</dt><dd>{{ formatMoney(exact?.productTotalAfterDiscount ?? current.productTotalAfterDiscount) }}</dd></div>
+          <div class="proposal-page__grand-total">
+            <dt>
+              Proposal total
+              @if (current.excludesUnpricedOptionalItems) {
+                <span>— excludes unpriced optional items</span>
+              }
+            </dt>
+            <dd>{{ formatMoney(exact?.total ?? current.total) }}</dd>
+          </div>
+        </dl>
+      </section>
+    }
   }
 </main>

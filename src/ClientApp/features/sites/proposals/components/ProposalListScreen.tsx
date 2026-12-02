@@ -21,6 +21,7 @@ const ProposalCard = memo(function ProposalCard({
   validUntil,
   total,
   canRespond,
+  hasOpenChangeRequest,
   supersededByRevisionNumber,
 }: {
   id: string;
@@ -32,6 +33,7 @@ const ProposalCard = memo(function ProposalCard({
   validUntil: string | null;
   total: number | string;
   canRespond: boolean;
+  hasOpenChangeRequest?: boolean;
   supersededByRevisionNumber: number | null;
 }) {
   const palette = useColorPalette();
@@ -54,7 +56,7 @@ const ProposalCard = memo(function ProposalCard({
     >
       <View style={styles.cardHeader}>
         <Text style={[styles.title, { color: palette.text }]}>Proposal #{numberId} · Rev {revisionNumber}</Text>
-        <Text style={[styles.status, { color: palette.primary }]}>{status}</Text>
+        <Text style={[styles.status, { color: palette.primary }]}>{hasOpenChangeRequest ? "Changes Requested" : status}</Text>
       </View>
       <Text style={[styles.text, { color: palette.text }]}>{money(total)}</Text>
       <Text style={[styles.muted, { color: palette.secondary }]}>Issued {formatProposalTimestamp(issuedAt)} · Valid until {formatProposalDateOnly(validUntil)}</Text>
@@ -79,6 +81,7 @@ export default function ProposalListScreen({ siteId }: { siteId?: string }) {
         validUntil={item.validUntil}
         total={item.exactTotal ?? item.total}
         canRespond={item.canRespond}
+        hasOpenChangeRequest={item.hasOpenChangeRequest}
         supersededByRevisionNumber={item.supersededByRevisionNumber}
       />
     ),

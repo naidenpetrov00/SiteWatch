@@ -16,6 +16,7 @@ export type ClientProposalSummary = {
   siteName: string;
   excludesUnpricedOptionalItems: boolean;
   canRespond: boolean;
+  hasOpenChangeRequest?: boolean;
   supersededByRevisionNumber: number | null;
 };
 
@@ -76,7 +77,25 @@ export type ProposalManualItem = {
   lineTotal: string;
 };
 
+export type ProposalChangeRequest = {
+  id: string;
+  revisionNumber: number;
+  authorDisplayName: string;
+  requestedAt: string;
+  comment: string;
+  status: "Open" | "Withdrawn" | "ResolvedByClarification" | "ResolvedByRevision" | "ClosedByRejection";
+  clarification: string | null;
+  issuedRevisionId: string | null;
+};
+
 export type ClientProposalDetails = ClientProposalSummary & {
+  canAccept?: boolean;
+  canReject?: boolean;
+  canRequestChanges?: boolean;
+  canWithdrawRequest?: boolean;
+  openChangeRequestId?: string | null;
+  changeSummary?: string | null;
+  changeRequests?: readonly ProposalChangeRequest[];
   siteNumberId: number;
   siteAddress: string;
   recipientDisplayName: string;

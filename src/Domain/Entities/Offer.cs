@@ -19,6 +19,7 @@ public sealed class Offer : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     private readonly List<OfferManualItem> _manualItems = [];
     private readonly List<OfferRetailerComparison> _retailerComparisons = [];
 
+    public Guid? RevisionProposalId { get; private set; }
     public int NumberId { get; private set; }
     public Guid SiteId { get; private set; }
     public Site Site { get; private set; } = null!;
@@ -49,6 +50,37 @@ public sealed class Offer : BaseAuditableEntity, IHasNumberId, IAgregateRoot
             Site = normalizedSite,
             Status = OfferStatus.Draft
         };
+    }
+
+    public Offer CreateRevisionCopy(Guid revisionProposalId, IReadOnlyDictionary<Guid, int> productOrder)
+    {
+        if (!FinalizedAt.HasValue)
+        {
+            throw new InvalidOperationException("A revision copy requires a previously finalized Offer.");
+        }
+
+        var copy = Create(Site);
+        copy.RevisionProposalId = revisionProposalId;
+        copy.Title = Title;
+        copy.Notes = Notes;
+        copy.ActivityDiscountPercentage = ActivityDiscountPercentage;
+        copy.ProductDiscountPercentage = ProductDiscountPercentage;
+        foreach (var activity in _activities)
+        {
+            copy._activities.Add(activity.CopyTo(copy, productOrder));
+        }
+
+        foreach (var item in _manualItems)
+        {
+            copy._manualItems.Add(item.CopyTo(copy));
+        }
+
+        foreach (var comparison in _retailerComparisons)
+        {
+            copy._retailerComparisons.Add(comparison.CopyTo(copy));
+        }
+
+        return copy;
     }
 
     public void UpdateMetadata(string? title, string? notes)

@@ -8,6 +8,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     public const int MaxPublicNotesLength = 2000;
     public const int MaxPaymentTermsLength = 2000;
     public const int MaxResponseCommentLength = 2000;
+    public const int MaxChangeSummaryLength = 500;
     public const string EuroCurrencyCode = "EUR";
 
     private readonly List<ProposalActivity> _activities = [];
@@ -20,12 +21,16 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
 
     public int NumberId { get; private set; }
     public int RevisionNumber { get; private set; }
+    public Guid? PreviousProposalId { get; private set; }
+    public Guid? ChangeRequestId { get; private set; }
+    public string? ChangeSummary { get; private set; }
+    public string? DiscardReason { get; private set; }
     public Guid SiteId { get; private set; }
     public Site Site { get; private set; } = null!;
     public Guid SourceOfferId { get; private set; }
     public Offer SourceOffer { get; private set; } = null!;
     public int SourceOfferNumberId { get; private set; }
-    public DateTimeOffset SourceOfferFinalizedAt { get; private set; }
+    public DateTimeOffset? SourceOfferFinalizedAt { get; private set; }
     public int SiteNumberId { get; private set; }
     public string SiteName { get; private set; } = string.Empty;
     public string SiteAddress { get; private set; } = string.Empty;
@@ -121,29 +126,129 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
             ProductDiscountPercentage = sourceOffer.ProductDiscountPercentage
         };
 
+        proposal.CopyCommercialSnapshot(sourceOffer);
+        return proposal;
+    }
+
+    public static Proposal CreateRevision(Proposal previous, Guid id, int revisionNumber) => new()
+    {
+        Id = id,
+        NumberId = previous.NumberId,
+        RevisionNumber = revisionNumber,
+        SiteId = previous.SiteId,
+        SiteNumberId = previous.SiteNumberId,
+        SiteName = previous.SiteName,
+        SiteAddress = previous.SiteAddress,
+        RecipientUserId = previous.RecipientUserId,
+        RecipientDisplayName = previous.RecipientDisplayName,
+        RecipientEmail = previous.RecipientEmail,
+        ValidUntil = previous.ValidUntil,
+        PublicNotes = previous.PublicNotes,
+        PaymentTerms = previous.PaymentTerms,
+        Status = ProposalStatus.Draft
+    };
+
+    public void AttachRevisionCopy(Proposal previous, Offer copy, Guid? requestId)
+    {
+        EnsureDraft();
+        if (RevisionNumber <= 1 || PreviousProposalId.HasValue || previous.Id == Id
+            || previous.NumberId != NumberId || previous.SiteId != SiteId
+            || copy.SiteId != SiteId || copy.RevisionProposalId != Id
+            || copy.Status != OfferStatus.Draft)
+        {
+            throw new InvalidOperationException("The working copy does not belong to this Proposal revision.");
+        }
+
+        PreviousProposalId = previous.Id;
+        ChangeRequestId = requestId;
+        SourceOffer = copy;
+        SourceOfferId = copy.Id;
+        SourceOfferNumberId = copy.NumberId;
+        SourceOfferFinalizedAt = null;
+        RecipientUserId = previous.RecipientUserId;
+        RecipientDisplayName = previous.RecipientDisplayName;
+        RecipientEmail = previous.RecipientEmail;
+        _activities.Clear();
+        _productLines.Clear();
+        _manualItems.Clear();
+        ActivityDiscountPercentage = copy.ActivityDiscountPercentage;
+        ProductDiscountPercentage = copy.ProductDiscountPercentage;
+        CalculateTotals();
+    }
+
+    public void LinkChangeRequest(Guid requestId)
+    {
+        EnsureDraft();
+        if (!PreviousProposalId.HasValue)
+        {
+            throw new InvalidOperationException("Open the working copy before linking a change request.");
+        }
+
+        ChangeRequestId = requestId;
+    }
+
+    public void UpdateChangeSummary(string? summary)
+    {
+        EnsureDraft();
+        if (RevisionNumber > 1)
+        {
+            ChangeSummary = NormalizeOptional(summary, MaxChangeSummaryLength, nameof(summary));
+        }
+    }
+
+    public void SnapshotRevision(Offer copy)
+    {
+        EnsureDraft();
+        if (!PreviousProposalId.HasValue || copy.Id != SourceOfferId
+            || copy.RevisionProposalId != Id || copy.Status != OfferStatus.Finalized
+            || !copy.FinalizedAt.HasValue)
+        {
+            throw new InvalidOperationException("Finalize the linked working copy before issuing this revision.");
+        }
+
+        SourceOfferFinalizedAt = copy.FinalizedAt;
+        ActivityDiscountPercentage = copy.ActivityDiscountPercentage;
+        ProductDiscountPercentage = copy.ProductDiscountPercentage;
+        CopyCommercialSnapshot(copy);
+    }
+
+    public void DiscardRevision(string reason)
+    {
+        EnsureDraft();
+        if (RevisionNumber <= 1)
+        {
+            throw new InvalidOperationException("Only a revision draft can be discarded.");
+        }
+
+        DiscardReason = reason;
+        Status = ProposalStatus.Discarded;
+    }
+
+    private void CopyCommercialSnapshot(Offer sourceOffer)
+    {
         foreach (var activity in sourceOffer.Activities
                      .OrderBy(item => item.SortOrder)
                      .ThenBy(item => item.Id))
         {
-            proposal._activities.Add(ProposalActivity.Create(proposal, activity));
+            _activities.Add(ProposalActivity.Create(this, activity));
         }
 
         var productSortOrder = 0;
         foreach (var line in sourceOffer.ProductLines
-                     .OrderBy(item => item.ProductNumberId)
+                     .OrderBy(item => item.ProposalSortOrder ?? int.MaxValue)
+                     .ThenBy(item => item.ProductNumberId)
                      .ThenBy(item => item.Id))
         {
-            proposal._productLines.Add(
-                ProposalProductLine.Create(proposal, line, productSortOrder++));
+            _productLines.Add(
+                ProposalProductLine.Create(this, line, productSortOrder++));
         }
 
         foreach (var item in sourceOffer.ManualItems)
         {
-            proposal._manualItems.Add(ProposalManualItem.Create(proposal, item));
+            _manualItems.Add(ProposalManualItem.Create(this, item));
         }
 
-        proposal.CalculateTotals();
-        return proposal;
+        CalculateTotals();
     }
 
     public void UpdateMetadata(
@@ -166,6 +271,12 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     public void EnsureCanIssue()
     {
         EnsureDraft();
+        if (!SourceOfferFinalizedAt.HasValue
+            || (RevisionNumber > 1 && (!PreviousProposalId.HasValue || string.IsNullOrWhiteSpace(ChangeSummary))))
+        {
+            throw new InvalidOperationException("Complete the revision review before issuing the Proposal.");
+        }
+
         if (!ValidUntil.HasValue)
         {
             throw new InvalidOperationException(
@@ -285,10 +396,12 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
         Status = decision;
         RespondedAt = respondedAt;
         RespondedByUserId = normalizedUserId;
-        ResponseComment = NormalizeOptional(
-            comment,
-            MaxResponseCommentLength,
-            nameof(comment));
+        if (comment?.Length > MaxResponseCommentLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(comment));
+        }
+
+        ResponseComment = string.IsNullOrWhiteSpace(comment) ? null : comment;
     }
 
     public bool IsClientVisible() =>

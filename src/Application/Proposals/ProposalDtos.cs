@@ -33,6 +33,8 @@ public sealed record ProposalSummaryDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExactTotal { get; init; }
 
+    public bool HasOpenChangeRequest { get; init; }
+
     public static ProposalSummaryDto From(
         Proposal proposal,
         int? supersededByRevisionNumber = null,
@@ -75,7 +77,7 @@ public sealed record ProposalDetailsDto(
     string SiteAddress,
     Guid SourceOfferId,
     int SourceOfferNumberId,
-    DateTimeOffset SourceOfferFinalizedAt,
+    DateTimeOffset? SourceOfferFinalizedAt,
     string RecipientUserId,
     string RecipientDisplayName,
     string RecipientEmail,
@@ -118,6 +120,18 @@ public sealed record ProposalDetailsDto(
             ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
             ProductDiscountAmount, ProductTotalAfterDiscount, Total)
         : null;
+
+    public Guid? BaseProposalId { get; init; }
+    public int? BaseRevisionNumber { get; init; }
+    public Guid? WorkingOfferId { get; init; }
+    public Guid? HistoryOfferId { get; init; }
+    public Guid? ActiveRevisionDraftId { get; init; }
+    public bool CanStartRevision { get; init; }
+    public string? ChangeSummary { get; init; }
+    public string? DiscardReason { get; init; }
+    public ProposalChangeRequestDto? OpenChangeRequest { get; init; }
+    public ProposalChangeRequestDto? LinkedChangeRequest { get; init; }
+    public IReadOnlyList<ProposalChangeRequestDto> ChangeRequests { get; init; } = [];
 
     public static ProposalDetailsDto From(
         Proposal proposal,
@@ -245,10 +259,14 @@ public sealed record ClientProposalSummaryDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExactTotal { get; init; }
 
+    public bool HasOpenChangeRequest { get; init; }
+
     public static ClientProposalSummaryDto From(
         Proposal proposal,
         int? supersededByRevisionNumber,
-        bool hasManualItems = false) => new(
+        bool hasManualItems,
+        bool hasOpenRequest,
+        DateOnly today) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -262,10 +280,10 @@ public sealed record ClientProposalSummaryDto(
         proposal.CurrencyCode,
         proposal.SiteName,
         proposal.ExcludesUnpricedOptionalItems,
-        proposal.Status == ProposalStatus.Issued
-            && !supersededByRevisionNumber.HasValue,
+        ProposalActions.CanAccept(proposal, supersededByRevisionNumber, hasOpenRequest, today),
         supersededByRevisionNumber)
         {
+            HasOpenChangeRequest = hasOpenRequest,
             ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
         };
 }
@@ -311,10 +329,21 @@ public sealed record ClientProposalDetailsDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ExactCommercialTotalsDto? ExactTotals { get; init; }
 
+    public bool CanAccept => CanRespond;
+    public bool CanReject => Status == nameof(ProposalStatus.Issued) && !SupersededByRevisionNumber.HasValue;
+    public bool CanRequestChanges => CanReject && !OpenChangeRequestId.HasValue;
+    public bool CanWithdrawRequest => CanReject && OpenChangeRequestId.HasValue;
+    public Guid? OpenChangeRequestId { get; init; }
+    public string? ChangeSummary { get; init; }
+    public IReadOnlyList<ProposalChangeRequestDto> ChangeRequests { get; init; } = [];
+
     public static ClientProposalDetailsDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber)
+        int? supersededByRevisionNumber,
+        IReadOnlyList<ProposalChangeRequest> requests,
+        DateOnly today)
     {
+        var openRequest = requests.SingleOrDefault(request => request.Status == ProposalChangeRequestStatus.Open);
         var details = ProposalDetailsDto.From(
             proposal,
             supersededByRevisionNumber);
@@ -328,7 +357,7 @@ public sealed record ClientProposalDetailsDto(
             details.FirstViewedAt,
             details.RespondedAt,
             details.ResponseComment,
-            details.CanRespond,
+            ProposalActions.CanAccept(proposal, supersededByRevisionNumber, openRequest is not null, today),
             details.SupersededByRevisionNumber,
             details.SiteNumberId,
             details.SiteName,
@@ -353,6 +382,9 @@ public sealed record ClientProposalDetailsDto(
             details.Activities,
             details.Products)
         {
+            OpenChangeRequestId = openRequest?.Id,
+            ChangeSummary = proposal.ChangeSummary,
+            ChangeRequests = requests.Select(request => ProposalChangeRequestDto.From(request, proposal.RevisionNumber)).ToList(),
             ManualItems = details.ManualItems,
             ExactTotals = details.ExactTotals
         };

@@ -34,6 +34,11 @@ internal sealed class ProposalPdfRenderer
                 {
                     column.Spacing(14);
                     ComposeIdentity(column, proposal, issuedAt);
+                    if (proposal.ChangeSummary is { } summary)
+                    {
+                        column.Item().Text("What changed").FontSize(15).SemiBold();
+                        column.Item().Text(summary);
+                    }
                     ComposeActivities(column, proposal);
                     ComposeProducts(column, proposal);
                     ComposeTotals(column, proposal);

@@ -4,8 +4,8 @@ import { isAxiosError } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useColorPalette } from "@/hooks/useColorPalette";
-import { proposalKeys, useClientProposal, useRespondToProposal, useShareProposalPdf } from "../api";
-import type { ClientProposalDetails, ProposalManualItem, ProposalResponseDecision } from "../types";
+import { proposalKeys, useClientProposal, useProposalChangeRequest, useRespondToProposal, useShareProposalPdf } from "../api";
+import type { ClientProposalDetails, ProposalChangeRequest, ProposalManualItem, ProposalResponseDecision } from "../types";
 import { formatProposalDateOnly, formatProposalTimestamp } from "../formatters";
 import styles from "./ProposalScreens.styles";
 
@@ -29,14 +29,57 @@ const optionalQuantity = (value: number | null, unit: string | null) =>
   value === null ? unavailable : `${quantity(value)}${unit ? ` ${unit}` : ""}`;
 const optionalMoney = (value: number | null, currencyCode: string | null) =>
   value === null || !currencyCode ? unavailable : money(value, currencyCode);
-const isProposalConflict = (error: unknown) =>
-  isAxiosError<{ title?: unknown }>(error) &&
-  error.response?.status === 409 &&
-  error.response.data?.title === "Proposal conflict";
+const getProposalConflict = (error: unknown) => {
+  if (isAxiosError<{ title?: string; detail?: string }>(error) &&
+      error.response?.status === 409 && error.response.data?.title === "Proposal conflict") {
+    return error.response.data;
+  }
+  return undefined;
+};
 const DetailRow = ({ label, value }: { label: string; value: string }) => {
   const palette = useColorPalette();
   return <View style={styles.row}><Text style={[styles.rowLabel, { color: palette.secondary }]}>{label}</Text><Text selectable style={[styles.rowValue, { color: palette.text }]}>{value}</Text></View>;
 };
+
+const changeRequestStatus: Record<ProposalChangeRequest["status"], string> = {
+  Open: "Open",
+  Withdrawn: "Withdrawn",
+  ResolvedByClarification: "Resolved with clarification",
+  ResolvedByRevision: "Resolved with an issued revision",
+  ClosedByRejection: "Closed by rejection",
+};
+
+type ProposalAction = ProposalResponseDecision | "RequestChanges" | "WithdrawRequest";
+
+type PendingProposalAction =
+  | { decision: Exclude<ProposalAction, "WithdrawRequest"> }
+  | { decision: "WithdrawRequest"; requestId: string };
+
+const actionLabels: Record<ProposalAction, string> = {
+  Accepted: "Accept Proposal",
+  Rejected: "Reject Proposal",
+  RequestChanges: "Request Changes",
+  WithdrawRequest: "Withdraw Request",
+};
+
+function ChangeRequests({ requests }: { requests: readonly ProposalChangeRequest[] }) {
+  const palette = useColorPalette();
+  return (
+    <View style={[styles.section, { borderColor: `${palette.secondary}55` }]}>
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>Change Requests</Text>
+      {requests.map((request) => (
+        <View key={request.id} style={styles.item}>
+          <Text style={[styles.text, { color: palette.text }]}>{request.authorDisplayName}</Text>
+          <Text style={[styles.muted, { color: palette.secondary }]}>
+            {formatProposalTimestamp(request.requestedAt)} · Revision {request.revisionNumber} · {changeRequestStatus[request.status]}
+          </Text>
+          <DetailRow label="Requested changes" value={request.comment} />
+          {request.clarification ? <DetailRow label="Clarification" value={request.clarification} /> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 function ManualItemRow({ item, currencyCode }: { item: ProposalManualItem; currencyCode: string }) {
   const palette = useColorPalette();
@@ -53,8 +96,9 @@ function ManualItemRow({ item, currencyCode }: { item: ProposalManualItem; curre
 function ProposalSection({ section, proposal }: { section: string; proposal: ClientProposalDetails }) {
   const palette = useColorPalette();
   const sectionStyle = [styles.section, { borderColor: `${palette.secondary}55` }];
-  if (section === "identity") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Proposal</Text><DetailRow label="Number" value={`#${proposal.numberId} · Revision ${proposal.revisionNumber}`} /><DetailRow label="Status" value={proposal.status} /><DetailRow label="Issued" value={formatProposalTimestamp(proposal.issuedAt)} /><DetailRow label="Valid until" value={formatProposalDateOnly(proposal.validUntil)} /><DetailRow label="Site" value={`#${proposal.siteNumberId} · ${proposal.siteName}`} /><DetailRow label="Address" value={proposal.siteAddress} /><DetailRow label="Recipient" value={proposal.recipientDisplayName} /><DetailRow label="Email" value={proposal.recipientEmail} /></View>;
+  if (section === "identity") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Proposal</Text><DetailRow label="Number" value={`#${proposal.numberId} · Revision ${proposal.revisionNumber}`} /><DetailRow label="Status" value={proposal.openChangeRequestId ? "Changes Requested" : proposal.status} /><DetailRow label="Issued" value={formatProposalTimestamp(proposal.issuedAt)} /><DetailRow label="Valid until" value={formatProposalDateOnly(proposal.validUntil)} /><DetailRow label="Site" value={`#${proposal.siteNumberId} · ${proposal.siteName}`} /><DetailRow label="Address" value={proposal.siteAddress} /><DetailRow label="Recipient" value={proposal.recipientDisplayName} /><DetailRow label="Email" value={proposal.recipientEmail} /></View>;
   if (section === "interaction") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Response</Text><DetailRow label="First viewed" value={proposal.firstViewedAt ? formatProposalTimestamp(proposal.firstViewedAt) : "Not viewed"} /><DetailRow label="Responded" value={proposal.respondedAt ? formatProposalTimestamp(proposal.respondedAt) : "Awaiting response"} /><DetailRow label="Comment" value={proposal.responseComment ?? "No comment provided"} /></View>;
+  if (section === "changeRequests") return <ChangeRequests requests={proposal.changeRequests ?? []} />;
   if (section === "activities") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Activities</Text>{proposal.activities.map((activity) => <View key={activity.id} style={styles.item}><Text style={[styles.text, { color: palette.text, fontWeight: "700" }]}>#{activity.activityNumberId} · {optionalText(activity.name)}</Text><DetailRow label="Description" value={optionalText(activity.description)} />{activity.sections.map((item) => <Text key={item.id} style={[styles.muted, { color: palette.secondary }]}>{optionalText(item.name)}: Requested {quantity(item.requestedMeasurement)} {optionalText(item.measurementUnit)} · Basis {quantity(item.basisQuantity)} · {item.pricingMode === "free" ? "Free" : optionalMoney(item.priceAmount, proposal.currencyCode)} · Total {money(item.calculatedTotal, proposal.currencyCode)}</Text>)}</View>)}</View>;
   if (section === "products") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Products</Text>{proposal.products.map((product) => <View key={product.id} style={[styles.item, { borderBottomColor: `${palette.secondary}44` }]}><Text style={[styles.text, { color: palette.text, fontWeight: "700" }]}>#{product.productNumberId} · {optionalText(product.title)}</Text><DetailRow label="Category" value={optionalText(product.category)} /><DetailRow label="Brand" value={optionalText(product.brand)} /><DetailRow label="Model" value={optionalText(product.model)} /><DetailRow label="Package" value={optionalQuantity(product.packageQuantity, product.packageUnit)} /><DetailRow label="Selected retailer" value={optionalText(product.selectedRetailerDisplayName)} /><DetailRow label="Selected price" value={product.selectedPriceAmount === null ? "No selected price" : optionalMoney(product.selectedPriceAmount, product.selectedPriceCurrencyCode)} /><DetailRow label="Selected price currency" value={optionalText(product.selectedPriceCurrencyCode)} /><DetailRow label="Selected price basis" value={optionalText(product.selectedPriceBasis)} /><DetailRow label="Required quantity" value={quantity(product.requiredQuantity)} /><DetailRow label="Optional quantity" value={quantity(product.optionalQuantity)} />{product.isOptionalPriceExcluded ? <Text style={styles.warningText}>Optional product — no selected price; it is not included in the proposal total.</Text> : null}<DetailRow label="Required total" value={optionalMoney(product.requiredTotal, proposal.currencyCode)} /><DetailRow label="Optional total" value={optionalMoney(product.optionalTotal, proposal.currencyCode)} /></View>)}</View>;
   if (section === "terms") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Notes &amp; payment</Text><DetailRow label="Public notes" value={proposal.publicNotes ?? "—"} /><DetailRow label="Payment terms" value={proposal.paymentTerms ?? "—"} /></View>;
@@ -83,42 +127,60 @@ export default function ProposalDetailScreen({ siteId, proposalId }: { siteId?: 
   const palette = useColorPalette();
   const query = useClientProposal(siteId, proposalId);
   const response = useRespondToProposal();
+  const changeRequest = useProposalChangeRequest();
   const share = useShareProposalPdf();
   const queryClient = useQueryClient();
-  const [decision, setDecision] = useState<ProposalResponseDecision | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingProposalAction | null>(null);
   const [comment, setComment] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const proposal = query.data;
+  const decision = pendingAction?.decision ?? null;
+  const openRequestId = proposal?.openChangeRequestId;
+  const withdrawalChanged = pendingAction?.decision === "WithdrawRequest" && pendingAction.requestId !== openRequestId;
   const manualItems = proposal?.manualItems;
+  const hasRequests = Boolean(proposal?.changeRequests?.length);
+  const isMutating = response.isPending || changeRequest.isPending;
   const sections = useMemo(() => [
     "identity",
     "interaction",
+    ...(hasRequests ? ["changeRequests"] : []),
     "activities",
     ...(manualItems?.filter(item => item.kind === "activity") ?? []),
     "products",
     ...(manualItems?.filter(item => item.kind === "product") ?? []),
     "terms",
     "totals"
-  ], [manualItems]);
+  ], [hasRequests, manualItems]);
+
+  const openAction = (action: PendingProposalAction) => {
+    setComment("");
+    setMessage(null);
+    setPendingAction(action);
+  };
 
   const confirm = async () => {
-    if (!decision || !siteId || !proposalId) return;
+    if (!pendingAction || !siteId || !proposalId || isMutating || withdrawalChanged) return;
     setMessage(null);
     try {
-      await response.mutateAsync({ siteId, proposalId, decision, comment: comment.trim() || null });
-      setDecision(null);
+      if (pendingAction.decision === "RequestChanges") {
+        if (!comment.trim()) return;
+        await changeRequest.mutateAsync({ siteId, proposalId, action: "request", comment });
+      } else if (pendingAction.decision === "WithdrawRequest") {
+        await changeRequest.mutateAsync({ siteId, proposalId, action: "withdraw", requestId: pendingAction.requestId });
+      } else {
+        await response.mutateAsync({ siteId, proposalId, decision: pendingAction.decision, comment: comment.trim() ? comment : null });
+      }
+      setPendingAction(null);
       setComment("");
     } catch (error) {
-      setDecision(null);
-      if (isProposalConflict(error)) {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: proposalKeys.site(siteId), refetchType: "all" }),
-          queryClient.invalidateQueries({ queryKey: proposalKeys.detail(siteId, proposalId), refetchType: "all" }),
-        ]);
-        setMessage("This Proposal was already answered or a newer revision changed whether it can be answered. The latest server state has been loaded.");
+      setPendingAction(null);
+      const conflict = getProposalConflict(error);
+      if (conflict) {
+        await queryClient.invalidateQueries({ queryKey: proposalKeys.site(siteId), refetchType: "all" });
+        setMessage(conflict.detail ?? "The Proposal changed. The latest server state has been loaded.");
       } else {
         await query.refetch();
-        setMessage("The Proposal state changed or your response could not be saved. The latest state has been loaded.");
+        setMessage("The action could not be saved. The latest state has been loaded.");
       }
     }
   };
@@ -136,10 +198,98 @@ export default function ProposalDetailScreen({ siteId, proposalId }: { siteId?: 
         ? <ProposalSection section={item} proposal={proposal} />
         : <ManualItemRow item={item} currencyCode={proposal.currencyCode} />}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor={palette.primary} />}
-      ListHeaderComponent={<View style={{ gap: 12 }}><Text style={[styles.title, { color: palette.text }]}>Proposal #{proposal.numberId} · Revision {proposal.revisionNumber}</Text>{proposal.excludesUnpricedOptionalItems ? <View style={styles.warning}><Text style={styles.warningText}>The total excludes {proposal.unpricedOptionalItemCount} unpriced optional item{proposal.unpricedOptionalItemCount === 1 ? "" : "s"}.</Text></View> : null}{proposal.supersededByRevisionNumber ? <View style={styles.warning}><Text style={styles.warningText}>Superseded by revision {proposal.supersededByRevisionNumber}. This revision remains available for reference.</Text></View> : null}{message ? <Text style={styles.error}>{message}</Text> : null}<View style={styles.actions}>{proposal.canRespond ? <><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => setDecision("Accepted")}><Text style={[styles.buttonText, { color: palette.contrastText }]}>Accept</Text></Pressable><Pressable style={[styles.button, styles.dangerButton]} onPress={() => setDecision("Rejected")}><Text style={[styles.buttonText, { color: "#fff" }]}>Reject</Text></Pressable></> : null}{proposal.hasPdf ? <Pressable disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]} onPress={() => share.mutate({ siteId, proposalId }, { onError: () => setMessage("The PDF could not be downloaded or shared.") })}><Text style={[styles.buttonText, { color: palette.primary }]}>{share.isPending ? "Preparing…" : "Share / Save PDF"}</Text></Pressable> : null}</View></View>}
+      ListHeaderComponent={
+        <View style={{ gap: 12 }}>
+          <Text style={[styles.title, { color: palette.text }]}>Proposal #{proposal.numberId} · Revision {proposal.revisionNumber}</Text>
+          {proposal.changeSummary ? (
+            <View style={[styles.section, { borderColor: `${palette.secondary}55` }]}>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>What changed</Text>
+              <Text selectable style={[styles.text, { color: palette.text }]}>{proposal.changeSummary}</Text>
+              <DetailRow label="New total" value={money(proposal.exactTotals?.total ?? proposal.total, proposal.currencyCode)} />
+            </View>
+          ) : null}
+          {proposal.excludesUnpricedOptionalItems ? (
+            <View style={styles.warning}>
+              <Text style={styles.warningText}>The total excludes {proposal.unpricedOptionalItemCount} unpriced optional item{proposal.unpricedOptionalItemCount === 1 ? "" : "s"}.</Text>
+            </View>
+          ) : null}
+          {proposal.supersededByRevisionNumber ? (
+            <View style={styles.warning}>
+              <Text style={styles.warningText}>Superseded by revision {proposal.supersededByRevisionNumber}. This revision remains available for reference.</Text>
+            </View>
+          ) : null}
+          {proposal.openChangeRequestId ? (
+            <Text style={[styles.status, { color: palette.primary }]}>Changes Requested</Text>
+          ) : proposal.canReject && !proposal.canAccept ? (
+            <Text style={[styles.status, { color: palette.secondary }]}>Acceptance period ended</Text>
+          ) : null}
+          {message ? <Text style={styles.error}>{message}</Text> : null}
+          <View style={styles.actions}>
+            {(proposal.canAccept ?? proposal.canRespond) ? (
+              <Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => openAction({ decision: "Accepted" })}>
+                <Text style={[styles.buttonText, { color: palette.contrastText }]}>Accept</Text>
+              </Pressable>
+            ) : null}
+            {(proposal.canReject ?? proposal.canRespond) ? (
+              <Pressable style={[styles.button, styles.dangerButton]} onPress={() => openAction({ decision: "Rejected" })}>
+                <Text style={[styles.buttonText, { color: "#fff" }]}>Reject</Text>
+              </Pressable>
+            ) : null}
+            {proposal.canRequestChanges ? (
+              <Pressable style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]} onPress={() => openAction({ decision: "RequestChanges" })}>
+                <Text style={[styles.buttonText, { color: palette.primary }]}>Request Changes</Text>
+              </Pressable>
+            ) : null}
+            {proposal.canWithdrawRequest && openRequestId ? (
+              <Pressable style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
+                onPress={() => openAction({ decision: "WithdrawRequest", requestId: openRequestId })}>
+                <Text style={[styles.buttonText, { color: palette.primary }]}>Withdraw Request</Text>
+              </Pressable>
+            ) : null}
+            {proposal.hasPdf ? (
+              <Pressable disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
+                onPress={() => share.mutate({ siteId, proposalId }, { onError: () => setMessage("The PDF could not be downloaded or shared.") })}>
+                <Text style={[styles.buttonText, { color: palette.primary }]}>{share.isPending ? "Preparing…" : "Share / Save PDF"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      }
     />
-    <Modal visible={decision !== null} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setDecision(null)}>
-      <View style={[styles.modal, { backgroundColor: palette.background }]}><Text style={[styles.modalTitle, { color: palette.text }]}>{decision} Proposal?</Text><Text style={[styles.text, { color: palette.text }]}>This response is final and cannot be changed.</Text><TextInput multiline maxLength={2000} placeholder="Optional comment" placeholderTextColor={palette.placeholderText} value={comment} onChangeText={setComment} style={[styles.input, { color: palette.text, borderColor: palette.secondary }]} /><Text style={[styles.counter, { color: palette.secondary }]}>{comment.length}/2000</Text><View style={styles.actions}><Pressable style={[styles.button, styles.secondaryButton, { borderColor: palette.secondary }]} onPress={() => setDecision(null)}><Text style={{ color: palette.text }}>Cancel</Text></Pressable><Pressable disabled={response.isPending} style={[styles.button, { backgroundColor: decision === "Rejected" ? "#b91c1c" : palette.primary }]} onPress={confirm}><Text style={[styles.buttonText, { color: "#fff" }]}>{response.isPending ? "Saving…" : `Confirm ${decision}`}</Text></Pressable></View></View>
+    <Modal visible={decision !== null} animationType="slide" presentationStyle="formSheet"
+      onRequestClose={() => { if (!isMutating) setPendingAction(null); }}>
+      {decision ? (
+        <View style={[styles.modal, { backgroundColor: palette.background }]}>
+          <Text style={[styles.modalTitle, { color: palette.text }]}>{actionLabels[decision]}</Text>
+          <Text style={[styles.text, { color: palette.text }]}>
+            {decision === "RequestChanges" ? "Describe what you want to change. You can accept the proposal after the request is resolved or withdrawn."
+              : withdrawalChanged ? "The open request changed. Close this confirmation and select Withdraw Request again."
+              : decision === "WithdrawRequest" ? "This closes your request. You can accept the current proposal while it is valid."
+              : "This response is final and cannot be changed."}
+          </Text>
+          {decision !== "WithdrawRequest" ? (
+            <>
+              <TextInput multiline maxLength={2000}
+                accessibilityLabel={decision === "RequestChanges" ? "Requested changes" : "Optional comment"}
+                placeholder={decision === "RequestChanges" ? "Describe the changes" : "Optional comment"}
+                placeholderTextColor={palette.placeholderText} value={comment} onChangeText={setComment}
+                editable={!isMutating} style={[styles.input, { color: palette.text, borderColor: palette.secondary }]} />
+              <Text style={[styles.counter, { color: palette.secondary }]}>{comment.length}/2000</Text>
+            </>
+          ) : null}
+          <View style={styles.actions}>
+            <Pressable disabled={isMutating} style={[styles.button, styles.secondaryButton, { borderColor: palette.secondary }]} onPress={() => setPendingAction(null)}>
+              <Text style={[styles.buttonText, { color: palette.text }]}>{withdrawalChanged ? "Close" : "Cancel"}</Text>
+            </Pressable>
+            {!withdrawalChanged ? (
+              <Pressable disabled={isMutating || (decision === "RequestChanges" && !comment.trim())}
+                style={[styles.button, { backgroundColor: decision === "Rejected" ? "#b91c1c" : palette.primary }]} onPress={confirm}>
+                <Text style={[styles.buttonText, { color: palette.contrastText }]}>{isMutating ? "Saving…" : actionLabels[decision]}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
     </Modal>
   </>;
 }
