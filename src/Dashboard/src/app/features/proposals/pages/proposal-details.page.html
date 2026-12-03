@@ -41,6 +41,9 @@
     }
 
     <div class="proposal-page__actions">
+      @if (current.status === 'Accepted') {
+        <a mat-flat-button [routerLink]="['/sites', current.siteId, 'work-plans', current.id]">Open Work Plan</a>
+      }
       @if (current.canStartRevision) {
         <button mat-flat-button type="button" [disabled]="workflowPending()" (click)="startRevision(current)">
           {{ current.activeRevisionDraftId ? 'Continue Revision' : 'Create Revision' }}

@@ -489,6 +489,11 @@ internal sealed partial class ProposalService : IProposalService
             }
 
             proposal.Respond(decision, now, userId, request.Comment);
+            if (decision == ProposalStatus.Accepted)
+            {
+                dbContext.Set<WorkPlan>().Add(WorkPlan.Create(proposal));
+            }
+
             SetAuditValues(proposal, isNew: false);
             await dbContext.SaveChangesAsync(cancellationToken);
             return await MapClientDetailsAsync(proposal, supersededBy: null, cancellationToken);

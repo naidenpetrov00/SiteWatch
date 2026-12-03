@@ -13,13 +13,26 @@ using Microsoft.Data.SqlClient;
 
 namespace Infrastructure.Offers.Services;
 
-public sealed class OfferPricingService(
-    ApplicationDbContext dbContext,
-    IUser user,
-    RetailerListingWriter listingWriter)
-    : IOfferPricingService
+public sealed partial class OfferPricingService : IOfferPricingService
 {
+    private readonly ApplicationDbContext dbContext;
+    private readonly IUser user;
+    private readonly RetailerListingWriter listingWriter;
+
+    public OfferPricingService(ApplicationDbContext dbContext, IUser user, RetailerListingWriter listingWriter)
+    {
+        this.dbContext = dbContext;
+        this.user = user;
+        this.listingWriter = listingWriter;
+    }
+
     public async Task<OfferPricingMatrixDto> GetMatrixAsync(
+        Guid siteId,
+        Guid offerId,
+        CancellationToken cancellationToken) =>
+        (await LoadPricingSnapshotAsync(siteId, offerId, cancellationToken)).Matrix;
+
+    private async Task<(OfferPricingMatrixDto Matrix, byte[] Version)> LoadPricingSnapshotAsync(
         Guid siteId,
         Guid offerId,
         CancellationToken cancellationToken)
@@ -58,7 +71,7 @@ public sealed class OfferPricingService(
                         .FirstOrDefault()))
                 .ToListAsync(cancellationToken);
 
-        return BuildMatrix(offer, listings);
+        return (BuildMatrix(offer, listings), offer.RowVersion);
     }
 
     public async Task<OfferPricingMatrixDto> AddRetailerAsync(

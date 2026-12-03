@@ -1,0 +1,59 @@
+<section aria-label="Execution">
+  <p>Assignee · {{ plan().assigneeName || 'Unassigned' }}</p>
+  @if (plan().startedAt; as startedAt) {
+    <p>Started {{ startedAt | date: 'medium' }}</p>
+  }
+  @if (isAdmin()) {
+    <div class="controls">
+      <label>Find an assignee <input [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="searchAssignee()" /></label>
+      <button mat-stroked-button type="button" [disabled]="!search().trim()" (click)="searchAssignee()">Search</button>
+      @if (candidates().length) {
+        <label>Assignee
+          <select [ngModel]="assignee()" (ngModelChange)="assignee.set($event)">
+            <option value="">Select an assignee</option>
+            @for (candidate of candidates(); track candidate.id) {
+              <option [value]="candidate.id">{{ candidate.displayName }} · {{ candidate.email }}</option>
+            }
+          </select>
+        </label>
+        <button mat-flat-button type="button" [disabled]="busy() || !assignee()" (click)="assign()">Assign</button>
+      }
+    </div>
+  }
+  @if (plan().canStart) {
+    <button mat-flat-button type="button" [disabled]="busy()" (click)="start()">Start Work</button>
+  }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Activity</th><th>Agreed Quantity</th><th>Progress</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+        @for (row of plan().activities; track row.id) {
+          <tr>
+            <th scope="row">{{ row.name }}@if (row.section) { <small>{{ row.section }}</small> }</th>
+            <td>{{ row.quantity | number: '1.0-8' }} {{ row.unit }}</td>
+            @if (plan().canUpdateProgress) {
+              <td><input type="number" min="0" max="100" step="1" [disabled]="busy()" [attr.aria-label]="'Progress for ' + row.name" [ngModel]="values(row).percent" (ngModelChange)="edit(row, { percent: $event })" />%</td>
+              <td>
+                <input maxlength="1000" [disabled]="busy()" [attr.aria-label]="'Note for ' + row.name" [ngModel]="values(row).note" (ngModelChange)="edit(row, { note: $event })" />
+                @if (hasConflict(row)) {
+                  <small role="status">Saved progress changed to {{ row.percent }}%. Saved note: {{ row.note || 'None' }}</small>
+                }
+              </td>
+              <td>
+                <button mat-stroked-button type="button" [disabled]="busy() || !edits().has(row.id)" (click)="progress(row)">Save</button>
+                @if (edits().has(row.id)) {
+                  <button mat-button type="button" [disabled]="busy()" (click)="discardEdit(row.id)">Discard Edit</button>
+                }
+              </td>
+            } @else {
+              <td>{{ row.percent }}%</td><td>{{ row.note }}</td><td></td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

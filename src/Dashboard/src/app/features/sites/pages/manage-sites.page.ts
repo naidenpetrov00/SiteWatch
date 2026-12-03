@@ -131,6 +131,11 @@ export class ManageSitesPage {
       ariaLabelAccessor: (site) => `View offers for Site ${site.numberId}`
     },
     {
+      id: 'work-plans',
+      label: 'Work Plans',
+      ariaLabelAccessor: (site) => `View Work Plans for Site ${site.numberId}`
+    },
+    {
       id: 'view-insurance',
       label: 'Insurance Policies',
       ariaLabelAccessor: (site) => `View insurance policies for Site ${site.numberId}`
@@ -225,6 +230,11 @@ export class ManageSitesPage {
 
     if (event.action.id === 'view-offers') {
       await this.router.navigate(['/sites', event.row.id, 'offers']);
+      return;
+    }
+
+    if (event.action.id === 'work-plans') {
+      await this.router.navigate(['/sites', event.row.id, 'work-plans']);
       return;
     }
 

@@ -13,6 +13,7 @@ using Application.Offers;
 using Application.Proposals;
 using Application.Assets;
 using Application.Insurance;
+using Application.WorkPlans;
 using Ardalis.GuardClauses;
 using Application.SeedWork.Exceptions;
 using FluentValidation;
@@ -273,6 +274,14 @@ internal sealed class ExceptionMiddleware(
                 detail = ex.Message,
                 instance = context.Request.Path.Value,
             }));
+        }
+        catch (WorkPlanConflictException ex)
+        {
+            await Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Work Plan conflict",
+                detail: ex.Message,
+                instance: context.Request.Path.Value).ExecuteAsync(context);
         }
         catch (InsuranceConflictException ex)
         {

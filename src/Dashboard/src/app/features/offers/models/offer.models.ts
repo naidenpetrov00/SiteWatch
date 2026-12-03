@@ -246,6 +246,7 @@ export interface OfferSelectedPrice {
   productUrl: string | null;
   retailerProductCode: string | null;
   amount: number;
+  exactAmount?: string | null;
   currencyCode: 'EUR';
   basis: OfferPriceBasis;
   observedAt: string;
@@ -274,8 +275,11 @@ export interface OfferRetailerPriceCell {
   productUrl: string | null;
   retailerProductCode: string | null;
   latestObservation: OfferPriceObservation | null;
+  exactLatestAmount?: string | null;
   comparableRequiredTotal: number | null;
   comparableOptionalTotal: number | null;
+  exactComparableRequiredTotal?: string | null;
+  exactComparableOptionalTotal?: string | null;
   isCheapest: boolean;
 }
 
@@ -330,6 +334,8 @@ export interface OfferPricingMatrix {
   optionalPricingComplete: boolean;
   requiredTotal: number | null;
   optionalTotal: number | null;
+  exactRequiredTotal?: string | null;
+  exactOptionalTotal?: string | null;
   commercialTotals: OfferCommercialTotals;
   retailers: readonly OfferPricingRetailer[];
   products: readonly OfferPricingProductRow[];
@@ -433,7 +439,7 @@ export interface RecordManualOfferPriceRequest {
   offerProductLineId: string;
   productId: string;
   retailerId: string;
-  amount: number;
+  amount: number | string;
   basis: OfferPriceBasis;
   productUrl: string | null;
   retailerProductCode: string | null;

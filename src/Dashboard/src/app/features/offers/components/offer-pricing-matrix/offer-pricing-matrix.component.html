@@ -25,6 +25,10 @@
       [hasLoadError]="offersService.onlinePriceCollectionRunsQuery.isError()"
     />
 
+    @if (editable()) {
+      <app-draft-supplier-comparison [siteId]="siteId()" [offerId]="offerId()" />
+    }
+
     <app-offer-pricing-matrix-table
       [matrix]="currentMatrix"
       [editable]="editable()"

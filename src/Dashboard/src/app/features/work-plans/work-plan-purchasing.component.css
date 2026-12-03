@@ -1,0 +1,9 @@
+h3 { margin-top: 1.5rem; }
+.quote { margin: 1rem 0; }
+.quote summary { cursor: pointer; }
+.options { display: grid; gap: .75rem; margin-top: .5rem; }
+.option { border-inline-start: .2rem solid var(--mat-sys-outline-variant, #d6dae0); padding-inline-start: .7rem; }
+.projections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.projections article { padding: .75rem; border: 1px solid var(--mat-sys-outline-variant, #d6dae0); border-radius: .5rem; }
+.purchase-list { margin: 1rem 0; }
+.purchase-list h4 { margin: 0 0 .25rem; }

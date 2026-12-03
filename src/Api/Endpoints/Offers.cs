@@ -7,6 +7,7 @@ using Application.Offers.Pricing;
 using Application.RetailerPriceCollections;
 using Application.Products.Queries;
 using Application.SeedWork.Models;
+using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -168,6 +169,23 @@ public sealed class Offers : EndpointGroupBase
             .WithSummary("Get the Product-by-Retailer pricing matrix for an Offer")
             .Produces<OfferPricingMatrixDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
+        group.MapPost("/{offerId:guid}/pricing/comparison", async (
+                Guid siteId, Guid offerId, DraftPricingReviewRequest request, IOfferPricingService pricing,
+                CancellationToken token) =>
+                TypedResults.Ok(await pricing.ReviewDraftPricesAsync(siteId, offerId, request, token)))
+            .WithName("ReviewDraftSupplierPrices")
+            .WithSummary("Review catalogue supplier prices and purchase estimates for a draft Offer")
+            .Produces(400).Produces(404).ProducesProblem(409);
+        group.MapPut("/{offerId:guid}/pricing/comparison", async (
+                Guid siteId, Guid offerId, ApplyDraftPricingRequest request, IOfferPricingService pricing,
+                CancellationToken token) =>
+            {
+                await pricing.ApplyDraftPricesAsync(siteId, offerId, request, token);
+                return TypedResults.NoContent();
+            })
+            .WithName("ApplyDraftSupplierPrices")
+            .WithSummary("Apply the checked price changes from an unchanged draft review")
+            .Produces(400).Produces(404).ProducesProblem(409);
         group.MapPut("/{offerId:guid}/discounts", UpdateDiscounts)
             .WithName("UpdateOfferDiscounts")
             .WithSummary("Replace both category-wide discounts on a draft Offer")

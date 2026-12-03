@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using Application.Insurance;
+using Application.WorkPlans;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using Ardalis.GuardClauses;
@@ -23,6 +24,7 @@ using Infrastructure.RetailerExtractionProfiles.Services;
 using Infrastructure.RetailerPriceCollections;
 using Infrastructure.Offers.Services;
 using Infrastructure.Proposals;
+using Infrastructure.WorkPlans;
 using Infrastructure.SeedWork.Options;
 using Infrastructure.Sites.Services;
 using Infrastructure.Storage;
@@ -119,6 +121,7 @@ public static class DependencyInjection
         services.AddScoped<ProposalPdfRenderer>();
         services.AddScoped<ProposalDocumentBlobStorage>();
         services.AddScoped<IProposalService, ProposalService>();
+        services.AddScoped<IWorkPlanService, WorkPlanService>();
 
         services
             .AddIdentity<ApplicationUser, IdentityRole>(options =>

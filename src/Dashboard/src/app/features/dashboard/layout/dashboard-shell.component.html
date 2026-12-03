@@ -11,6 +11,12 @@
           routerLink="/insurance" routerLinkActive="dashboard-shell__nav-button--active">
           Insurance
         </a>
+        @if (isWorker()) {
+          <a cdkMenuItem mat-button class="dashboard-shell__nav-button"
+            routerLink="/my-work-plans" routerLinkActive="dashboard-shell__nav-button--active">
+            My Work Plans
+          </a>
+        }
       } @else {
       <button
         cdkMenuItem

@@ -10,6 +10,7 @@ import { firstValueFrom } from 'rxjs';
 import { buildApiUrl } from '../../../core/api/api-url';
 import { DataTableState } from '../../../shared/data-table/data-table.types';
 import { RetailerListingsService } from '../../retailer-listings/services/retailer-listings.service';
+import { DraftPricingReview, DraftPricingReviewRequest } from '../models/draft-price-review.models';
 import {
   AddOfferActivityRequest,
   AddOfferPricingRetailerRequest,
@@ -674,6 +675,21 @@ export class OffersService {
 
   refreshOfferWorkspace(siteId: string, offerId: string): Promise<void> {
     return this.invalidateOfferWorkspace(siteId, offerId);
+  }
+
+  reviewDraftPricing(siteId: string, offerId: string, request: DraftPricingReviewRequest): Promise<DraftPricingReview> {
+    return firstValueFrom(this.http.post<DraftPricingReview>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/pricing/comparison`), request
+    ));
+  }
+
+  async applyDraftPricing(
+    siteId: string, offerId: string, review: DraftPricingReviewRequest, previewToken: string
+  ): Promise<void> {
+    await firstValueFrom(this.http.put<void>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/pricing/comparison`), { review, previewToken }
+    ));
+    await this.invalidateOfferPricingMutation(siteId, offerId);
   }
 
   archiveOffer(siteId: string, offerId: string): Promise<void> {
