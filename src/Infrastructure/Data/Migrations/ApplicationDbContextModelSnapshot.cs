@@ -1039,6 +1039,9 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<Guid?>("RevisionProposalId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1061,6 +1064,10 @@ namespace Infrastructure.Data.Migrations
 
                     b.HasIndex("NumberId")
                         .IsUnique();
+
+                    b.HasIndex("RevisionProposalId")
+                        .IsUnique()
+                        .HasFilter("[RevisionProposalId] IS NOT NULL");
 
                     b.HasIndex("SiteId");
 
@@ -1166,6 +1173,48 @@ namespace Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Domain.Entities.OfferManualItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfferId", "SortOrder");
+
+                    b.ToTable("OfferManualItems", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.OfferProductLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1219,6 +1268,9 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("ProposalSortOrder")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("RequiredQuantity")
                         .HasPrecision(28, 8)
@@ -1896,6 +1948,13 @@ namespace Infrastructure.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("ChangeRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangeSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTimeOffset>("Created")
                         .HasColumnType("datetimeoffset");
 
@@ -1906,6 +1965,10 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("DiscardReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<DateTimeOffset?>("FirstViewedAt")
                         .HasColumnType("datetimeoffset");
@@ -1931,6 +1994,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<string>("PaymentTerms")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("PreviousProposalId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("ProductDiscountAmount")
                         .HasPrecision(18, 2)
@@ -2003,7 +2069,7 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("SiteNumberId")
                         .HasColumnType("int");
 
-                    b.Property<DateTimeOffset>("SourceOfferFinalizedAt")
+                    b.Property<DateTimeOffset?>("SourceOfferFinalizedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("SourceOfferId")
@@ -2029,19 +2095,27 @@ namespace Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceOfferId")
+                    b.HasIndex("ChangeRequestId");
+
+                    b.HasIndex("NumberId")
                         .IsUnique()
                         .HasFilter("[Status] = N'Draft'");
 
+                    b.HasIndex("PreviousProposalId");
+
+                    b.HasIndex("SourceOfferId");
+
                     b.HasIndex("NumberId", "RevisionNumber")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Status] <> N'Discarded'");
 
                     b.HasIndex("SiteId", "NumberId");
 
-                    b.HasIndex("SourceOfferId", "RevisionNumber")
-                        .IsUnique();
-
                     b.HasIndex("SiteId", "RecipientUserId", "IssuedAt");
+
+                    b.HasIndex(new[] { "SourceOfferId" }, "IX_Proposals_InitialOffer")
+                        .IsUnique()
+                        .HasFilter("[RevisionNumber] = 1");
 
                     b.ToTable("Proposals", null, t =>
                         {
@@ -2049,7 +2123,7 @@ namespace Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_Proposals_InteractionTimestamps", "([FirstViewedAt] IS NULL OR ([IssuedAt] IS NOT NULL AND [FirstViewedAt] >= [IssuedAt])) AND ([RespondedAt] IS NULL OR ([IssuedAt] IS NOT NULL AND [RespondedAt] >= [IssuedAt]))");
 
-                            t.HasCheckConstraint("CK_Proposals_ResponseMetadata", "(([Status] IN (N'Draft', N'Issued') AND [RespondedAt] IS NULL AND [RespondedByUserId] IS NULL AND [ResponseComment] IS NULL) OR ([Status] IN (N'Accepted', N'Rejected') AND [RespondedAt] IS NOT NULL AND [RespondedByUserId] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_Proposals_ResponseMetadata", "(([Status] IN (N'Draft', N'Issued', N'Discarded') AND [RespondedAt] IS NULL AND [RespondedByUserId] IS NULL AND [ResponseComment] IS NULL) OR ([Status] IN (N'Accepted', N'Rejected') AND [RespondedAt] IS NOT NULL AND [RespondedByUserId] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_Proposals_RevisionNumber", "[RevisionNumber] > 0");
 
@@ -2143,6 +2217,65 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("ProposalActivitySections", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.ProposalChangeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AuthorDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AuthorUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Clarification")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("IssuedRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IssuedRevisionId");
+
+                    b.HasIndex("ProposalId", "RequestedAt");
+
+                    b.HasIndex(new[] { "ProposalId" }, "IX_ProposalChangeRequests_Open")
+                        .IsUnique()
+                        .HasFilter("[Status] = N'Open'");
+
+                    b.ToTable("ProposalChangeRequests", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.ProposalDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2187,6 +2320,55 @@ namespace Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ProposalDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalManualItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SourceOfferManualItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId", "SortOrder");
+
+                    b.ToTable("ProposalManualItems", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.ProposalProductLine", b =>
@@ -2290,6 +2472,97 @@ namespace Infrastructure.Data.Migrations
                     b.HasIndex("ProposalId", "SortOrder");
 
                     b.ToTable("ProposalProductLines", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalSupplement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ApprovalNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChangesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClosedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("PriceDelta")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ProposedTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ReleasedPurchaseListsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SentBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal?>("TotalAtSend")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("WorkingDaysDelta")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId", "ApprovalNumber")
+                        .IsUnique()
+                        .HasFilter("[ApprovalNumber] IS NOT NULL");
+
+                    b.HasIndex("ProposalId", "Status")
+                        .IsUnique()
+                        .HasFilter("[Status] IN ('Draft', 'Pending')");
+
+                    b.ToTable("ProposalSupplements", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.Quarter", b =>
@@ -3326,6 +3599,180 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("SiteVideos");
                 });
 
+            modelBuilder.Entity("Domain.Entities.WorkPlan", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AssigneeId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("StartedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProposalId");
+
+                    b.HasIndex("AssigneeId");
+
+                    b.ToTable("WorkPlans", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPlanProgress", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActivityRowId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("ProposalId", "ActivityRowId");
+
+                    b.ToTable("WorkPlanProgress", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPurchaseLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWID()");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ListId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("MaterialCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ObservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("OrderedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("PackageSize")
+                        .HasPrecision(28, 8)
+                        .HasColumnType("decimal(28,8)");
+
+                    b.Property<string>("PackageUnit")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(28, 8)
+                        .HasColumnType("decimal(28,8)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("VerifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("VerifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("VerifiedQuantity")
+                        .HasPrecision(28, 8)
+                        .HasColumnType("decimal(28,8)");
+
+                    b.Property<bool>("WholeUnits")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId", "ListId");
+
+                    b.HasIndex("ProposalId", "MaterialId");
+
+                    b.HasIndex("ProposalId", "MaterialId", "Status")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Planned'");
+
+                    b.ToTable("WorkPurchaseLines", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPurchaseList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("DeliveryCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("HasPlacedOrder")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RetailerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RetailerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId", "RetailerId")
+                        .IsUnique()
+                        .HasFilter("[HasPlacedOrder] = 0");
+
+                    b.ToTable("WorkPurchaseLists", (string)null);
+                });
+
             modelBuilder.Entity("Infrastructure.Data.RetailerPriceCollectionWorkerLease", b =>
                 {
                     b.Property<string>("Id")
@@ -3824,6 +4271,17 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("OfferActivity");
                 });
 
+            modelBuilder.Entity("Domain.Entities.OfferManualItem", b =>
+                {
+                    b.HasOne("Domain.Entities.Offer", "Offer")
+                        .WithMany("ManualItems")
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Offer");
+                });
+
             modelBuilder.Entity("Domain.Entities.OfferProductLine", b =>
                 {
                     b.HasOne("Domain.Entities.Offer", "Offer")
@@ -4015,6 +4473,16 @@ namespace Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Domain.Entities.Proposal", b =>
                 {
+                    b.HasOne("Domain.Entities.ProposalChangeRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousProposalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Entities.Site", "Site")
                         .WithMany()
                         .HasForeignKey("SiteId")
@@ -4054,11 +4522,36 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("ProposalActivity");
                 });
 
+            modelBuilder.Entity("Domain.Entities.ProposalChangeRequest", b =>
+                {
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Domain.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Domain.Entities.ProposalDocument", b =>
                 {
                     b.HasOne("Domain.Entities.Proposal", "Proposal")
                         .WithOne("Document")
                         .HasForeignKey("Domain.Entities.ProposalDocument", "ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Proposal");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalManualItem", b =>
+                {
+                    b.HasOne("Domain.Entities.Proposal", "Proposal")
+                        .WithMany("ManualItems")
+                        .HasForeignKey("ProposalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -4074,6 +4567,15 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Proposal");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProposalSupplement", b =>
+                {
+                    b.HasOne("Domain.Entities.WorkPlan", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Domain.Entities.Quarter", b =>
@@ -4397,6 +4899,45 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("Site");
                 });
 
+            modelBuilder.Entity("Domain.Entities.WorkPlan", b =>
+                {
+                    b.HasOne("Domain.Entities.Proposal", "Proposal")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.WorkPlan", "ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Proposal");
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPlanProgress", b =>
+                {
+                    b.HasOne("Domain.Entities.WorkPlan", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPurchaseLine", b =>
+                {
+                    b.HasOne("Domain.Entities.WorkPurchaseList", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId", "ListId")
+                        .HasPrincipalKey("ProposalId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.WorkPurchaseList", b =>
+                {
+                    b.HasOne("Domain.Entities.WorkPlan", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -4477,6 +5018,8 @@ namespace Infrastructure.Data.Migrations
                 {
                     b.Navigation("Activities");
 
+                    b.Navigation("ManualItems");
+
                     b.Navigation("ProductLines");
 
                     b.Navigation("RetailerComparisons");
@@ -4520,6 +5063,8 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("Activities");
 
                     b.Navigation("Document");
+
+                    b.Navigation("ManualItems");
 
                     b.Navigation("ProductLines");
                 });

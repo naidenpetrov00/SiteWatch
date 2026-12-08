@@ -1,3 +1,4 @@
+using Application.Offers;
 using Application.Offers.Commands;
 using Application.Offers.Finalization;
 using Application.Offers.Queries;
@@ -24,6 +25,12 @@ public interface IOfferService
         Guid siteId,
         Guid offerId,
         CancellationToken cancellationToken);
+    Task<OfferManualItemDto> AddManualItemAsync(
+        AddOfferManualItemCommand request, CancellationToken cancellationToken);
+    Task UpdateManualItemAsync(
+        UpdateOfferManualItemCommand request, CancellationToken cancellationToken);
+    Task RemoveManualItemAsync(
+        RemoveOfferManualItemCommand request, CancellationToken cancellationToken);
     Task<Guid> AddActivityAsync(
         AddOfferActivityCommand request,
         CancellationToken cancellationToken);

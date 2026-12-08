@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
+import { formatExactEuro } from '../../../../shared/purchasing/exact-euro';
 
 import {
   OfferPriceBasis,
@@ -113,7 +114,8 @@ export class OfferPricingMatrixTableComponent {
     return `${formatOfferQuantity(row.packageQuantity)} ${packageUnitLabel(row.packageUnit)}`;
   }
 
-  formatCurrency(amount: number | null): string {
+  formatCurrency(amount: number | string | null): string {
+    if (typeof amount === 'string') return formatExactEuro(amount);
     return amount === null ? '—' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(amount);
   }
 

@@ -58,12 +58,14 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<OfferProductRequirement> OfferProductRequirements =>
         Set<OfferProductRequirement>();
     public DbSet<OfferProductLine> OfferProductLines => Set<OfferProductLine>();
+    public DbSet<OfferManualItem> OfferManualItems => Set<OfferManualItem>();
     public DbSet<OfferRetailerComparison> OfferRetailerComparisons =>
         Set<OfferRetailerComparison>();
     public DbSet<OfferProductPriceSelection> OfferProductPriceSelections =>
         Set<OfferProductPriceSelection>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
+    public DbSet<ProposalChangeRequest> ProposalChangeRequests => Set<ProposalChangeRequest>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
     public DbSet<ProposalActivity> ProposalActivities => Set<ProposalActivity>();
     public DbSet<ProposalActivitySection> ProposalActivitySections =>

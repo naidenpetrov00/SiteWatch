@@ -75,6 +75,26 @@ export const routes: Routes = [
           import('./features/insurance/insurance.routes').then((m) => m.SITE_INSURANCE_ROUTES)
       },
       {
+        path: 'my-work-plans',
+        title: 'My Work Plans',
+        data: { workerWorkPlans: true },
+        loadComponent: () =>
+          import('./features/work-plans/work-plan-list.page').then((m) => m.WorkPlanListPage)
+      },
+      {
+        path: 'sites/:siteId/work-plans/:proposalId',
+        title: 'Work Plan',
+        data: { workerWorkPlans: true },
+        loadComponent: () =>
+          import('./features/work-plans/work-plan.page').then((m) => m.WorkPlanPage)
+      },
+      {
+        path: 'sites/:siteId/work-plans',
+        title: 'Work Plans',
+        loadComponent: () =>
+          import('./features/work-plans/work-plan-list.page').then((m) => m.WorkPlanListPage)
+      },
+      {
         path: 'sites/:siteId/proposals/:proposalId',
         title: 'Proposal Details',
         loadComponent: () =>

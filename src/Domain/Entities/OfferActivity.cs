@@ -56,4 +56,25 @@ public sealed class OfferActivity : BaseEntity
         _sections.Add(section);
         return section;
     }
+
+    internal OfferActivity CopyTo(Offer offer, IReadOnlyDictionary<Guid, int> productOrder)
+    {
+        var copy = new OfferActivity
+        {
+            Id = Guid.NewGuid(),
+            OfferId = offer.Id,
+            Offer = offer,
+            SourceActivityId = SourceActivityId,
+            ActivityNumberId = ActivityNumberId,
+            Name = Name,
+            Description = Description,
+            SortOrder = SortOrder
+        };
+
+        foreach (var section in _sections)
+        {
+            copy._sections.Add(section.CopyTo(copy, offer, productOrder));
+        }
+        return copy;
+    }
 }

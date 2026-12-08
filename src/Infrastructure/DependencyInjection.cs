@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using Application.Insurance;
+using Application.WorkPlans;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using Ardalis.GuardClauses;
@@ -23,6 +24,7 @@ using Infrastructure.RetailerExtractionProfiles.Services;
 using Infrastructure.RetailerPriceCollections;
 using Infrastructure.Offers.Services;
 using Infrastructure.Proposals;
+using Infrastructure.WorkPlans;
 using Infrastructure.SeedWork.Options;
 using Infrastructure.Sites.Services;
 using Infrastructure.Storage;
@@ -113,11 +115,15 @@ public static class DependencyInjection
         services.AddScoped<IRetailerPriceCollectionProcessor, RetailerPriceCollectionProcessor>();
         services.AddScoped<IActivityCatalogService, ActivityCatalogService>();
         services.AddScoped<IActivityRequirementService, ActivityRequirementService>();
-        services.AddScoped<IOfferService, OfferService>();
+        services.AddScoped<OfferService>();
+        services.AddScoped<IOfferService>(provider => provider.GetRequiredService<OfferService>());
         services.AddScoped<IOfferPricingService, OfferPricingService>();
         services.AddScoped<ProposalPdfRenderer>();
         services.AddScoped<ProposalDocumentBlobStorage>();
         services.AddScoped<IProposalService, ProposalService>();
+        services.AddScoped<WorkPlanService>();
+        services.AddScoped<IWorkPlanService>(provider => provider.GetRequiredService<WorkPlanService>());
+        services.AddScoped<ISupplementService>(provider => provider.GetRequiredService<WorkPlanService>());
 
         services
             .AddIdentity<ApplicationUser, IdentityRole>(options =>

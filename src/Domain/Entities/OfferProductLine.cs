@@ -27,6 +27,7 @@ public sealed class OfferProductLine : BaseEntity
     public ProductPackageUnit? PackageUnit { get; private set; }
     public decimal RequiredQuantity { get; private set; }
     public decimal OptionalQuantity { get; private set; }
+    public int? ProposalSortOrder { get; private set; }
     public OfferProductPriceSelection? PriceSelection { get; private set; }
 
     internal static OfferProductLine Create(
@@ -138,5 +139,34 @@ public sealed class OfferProductLine : BaseEntity
             quantity * multiplier * amount,
             2,
             MidpointRounding.AwayFromZero);
+    }
+
+    internal OfferProductLine CopyTo(OfferProductRequirement requirement, Offer offer, int? sortOrder)
+    {
+        var copy = new OfferProductLine
+        {
+            Id = Guid.NewGuid(),
+            OfferId = offer.Id,
+            Offer = offer,
+            OfferProductRequirementId = requirement.Id,
+            OfferProductRequirement = requirement,
+            ProductTypeId = ProductTypeId,
+            ProductTypeName = ProductTypeName,
+            CategoryId = CategoryId,
+            CategoryName = CategoryName,
+            ProductId = ProductId,
+            ProductNumberId = ProductNumberId,
+            Title = Title,
+            Brand = Brand,
+            Model = Model,
+            PackageQuantity = PackageQuantity,
+            PackageUnit = PackageUnit,
+            RequiredQuantity = RequiredQuantity,
+            OptionalQuantity = OptionalQuantity,
+            ProposalSortOrder = sortOrder
+        };
+
+        copy.PriceSelection = PriceSelection?.CopyTo(copy);
+        return copy;
     }
 }

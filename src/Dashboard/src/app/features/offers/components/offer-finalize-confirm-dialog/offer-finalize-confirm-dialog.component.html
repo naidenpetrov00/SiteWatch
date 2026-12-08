@@ -12,6 +12,7 @@
       Readiness could not be loaded. Close this dialog and try again.
     </p>
   } @else if (readiness(); as current) {
+    @let exact = current.commercialTotals.exactTotals;
     <dl class="offer-finalize__summary">
       <div><dt>Selected activities</dt><dd>{{ current.selectedActivityCount }}</dd></div>
       <div><dt>Activity sections priced or free</dt><dd>{{ current.activitySectionsWithPricing }} / {{ current.activitySectionCount }}</dd></div>
@@ -36,9 +37,9 @@
       </div>
       <div><dt>Selected prices with newer observations</dt><dd>{{ current.selectedPricesWithNewerObservations.length }}</dd></div>
       <div><dt>Online price collections still running</dt><dd>{{ current.unfinishedOnlinePriceCollectionRunCount }}</dd></div>
-      <div><dt>Activity total after discount</dt><dd>{{ formatCurrency(current.commercialTotals.activityTotalAfterDiscount) }}</dd></div>
-      <div><dt>Product total after discount</dt><dd>{{ formatCurrency(current.commercialTotals.productTotalAfterDiscount) }}</dd></div>
-      <div><dt>Combined Offer total</dt><dd>{{ formatCurrency(current.commercialTotals.combinedOfferTotal) }}</dd></div>
+      <div><dt>Activity total after discount</dt><dd>{{ formatCurrency(exact ? exact.activityTotalAfterDiscount : current.commercialTotals.activityTotalAfterDiscount) }}</dd></div>
+      <div><dt>Product total after discount</dt><dd>{{ formatCurrency(exact ? exact.productTotalAfterDiscount : current.commercialTotals.productTotalAfterDiscount) }}</dd></div>
+      <div><dt>Combined Offer total</dt><dd>{{ formatCurrency(exact ? exact.total : current.commercialTotals.combinedOfferTotal) }}</dd></div>
     </dl>
 
     @if (current.blockingReasons.length > 0) {

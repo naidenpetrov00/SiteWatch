@@ -46,6 +46,7 @@ public sealed class OfferConfiguration : IEntityTypeConfiguration<Offer>
         builder.Property(offer => offer.RowVersion)
             .IsRowVersion();
 
+        builder.HasIndex(offer => offer.RevisionProposalId).IsUnique();
         builder.HasIndex(offer => offer.NumberId).IsUnique();
         builder.HasIndex(offer => offer.SiteId);
         builder.HasIndex(offer => new { offer.SiteId, offer.Status, offer.NumberId });

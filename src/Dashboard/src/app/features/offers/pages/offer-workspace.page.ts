@@ -27,11 +27,18 @@ import {
 } from '../components/offer-finalize-confirm-dialog/offer-finalize-confirm-dialog.component';
 import { OfferPricingMatrixComponent } from '../components/offer-pricing-matrix/offer-pricing-matrix.component';
 import { OfferCommercialSummaryComponent } from '../components/offer-commercial-summary/offer-commercial-summary.component';
+import {
+  OfferManualItemDialogComponent,
+  OfferManualItemDialogData
+} from '../components/offer-manual-item-dialog/offer-manual-item-dialog.component';
+import { OfferManualItemsComponent } from '../components/offer-manual-items/offer-manual-items.component';
 import { OfferSelectedActivitiesComponent } from '../components/offer-selected-activities/offer-selected-activities.component';
+import { OfferManualItem } from '../models/offer.models';
 import { OffersService } from '../services/offers.service';
 import { getOfferError } from '../utils/offer-error';
 import { ProposalsService } from '../../proposals/services/proposals.service';
 import { getProposalError } from '../../proposals/utils/proposal-error';
+import { ProposalChangeRequestComponent } from '../../proposals/components/proposal-change-request.component';
 
 @Component({
   selector: 'app-offer-workspace-page',
@@ -42,8 +49,10 @@ import { getProposalError } from '../../proposals/utils/proposal-error';
     MatInputModule,
     OfferActivityBrowserComponent,
     OfferCommercialSummaryComponent,
+    OfferManualItemsComponent,
     OfferPricingMatrixComponent,
     OfferSelectedActivitiesComponent,
+    ProposalChangeRequestComponent,
     ReactiveFormsModule,
     RouterLink
   ],
@@ -75,6 +84,11 @@ export class OfferWorkspacePage {
     )
   );
   readonly isDraft = computed(() => this.offer()?.status === 'Draft');
+  readonly manualActivities = computed(() => this.offer()?.manualItems?.filter(item => item.kind === 'activity') ?? []);
+  readonly manualProducts = computed(() => this.offer()?.manualItems?.filter(item => item.kind === 'product') ?? []);
+  readonly isManualItemMutating = computed(() =>
+    this.offersService.saveManualItemMutation.isPending() || this.offersService.removeManualItemMutation.isPending()
+  );
   readonly pricingMatrix = viewChild(OfferPricingMatrixComponent);
   readonly commercialSummary = viewChild(OfferCommercialSummaryComponent);
   readonly selectedActivities = viewChild(OfferSelectedActivitiesComponent);
@@ -83,12 +97,18 @@ export class OfferWorkspacePage {
   readonly proposals = computed(
     () => this.proposalsService.historyQuery.data() ?? []
   );
-  readonly hasDraftProposal = computed(() =>
-    this.proposals().some((proposal) => proposal.status === 'Draft')
+  readonly activeProposalDraft = computed(() =>
+    this.proposals().find(proposal => proposal.status === 'Draft')
   );
-  readonly latestProposal = computed(() => this.proposals().at(0) ?? null);
+  readonly latestProposal = computed(() =>
+    this.proposals().find(proposal => proposal.issuedAt !== null)
+  );
+  readonly revisionDraft = computed(() => {
+    const draft = this.proposalsService.detailQuery.data();
+    return draft?.id === this.offer()?.revisionProposalId ? draft : undefined;
+  });
   readonly canCreateProposal = computed(() =>
-    !this.hasDraftProposal() && this.latestProposal()?.status !== 'Accepted'
+    this.proposalsService.historyQuery.isSuccess() && this.proposals().length === 0
   );
   readonly metadataForm = this.formBuilder.group({
     title: ['', [Validators.maxLength(200)]],
@@ -100,8 +120,14 @@ export class OfferWorkspacePage {
       this.offersService.configureDetails(this.siteId(), this.offerId())
     );
     effect(() =>
-      this.proposalsService.configureHistory(this.siteId(), this.offerId())
+      this.proposalsService.configureHistory(this.siteId(), this.offer()?.revisionProposalId ? '' : this.offerId())
     );
+    effect(() => {
+      const revisionId = this.offer()?.revisionProposalId;
+      if (revisionId) {
+        this.proposalsService.configureDetail(this.siteId(), revisionId);
+      }
+    });
     effect(() => {
       const offer = this.offer();
       if (!offer) {
@@ -158,7 +184,7 @@ export class OfferWorkspacePage {
 
   async confirmFinalize(): Promise<void> {
     const offer = this.offer();
-    if (!offer || offer.status !== 'Draft' || this.isFinalizing()) {
+    if (!offer || offer.revisionProposalId || offer.status !== 'Draft' || this.isFinalizing()) {
       return;
     }
 
@@ -172,6 +198,7 @@ export class OfferWorkspacePage {
         this.pricingMatrix()?.isMutating() ||
         this.commercialSummary()?.isMutating() ||
         this.selectedActivities()?.isMutating() ||
+        this.isManualItemMutating() ||
         this.offersService.addActivityMutation.isPending()) {
       this.pageError.set('Wait for the current Offer change to finish before finalizing.');
       return;
@@ -200,7 +227,7 @@ export class OfferWorkspacePage {
 
   async confirmArchive(): Promise<void> {
     const offer = this.offer();
-    if (!offer || offer.status === 'Archived') {
+    if (!offer || offer.revisionProposalId || offer.status === 'Archived') {
       return;
     }
 
@@ -235,10 +262,42 @@ export class OfferWorkspacePage {
     );
   }
 
+  async openManualItemDialog(item?: OfferManualItem): Promise<void> {
+    if (!this.isDraft() || this.isManualItemMutating() || this.isFinalizing()) return;
+
+    const dialogRef = this.dialog.open<OfferManualItemDialogComponent, OfferManualItemDialogData, boolean>(
+      OfferManualItemDialogComponent, {
+        ariaLabel: item ? 'Edit Manual Item' : 'Add Manual Item',
+        width: '32rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        data: { siteId: this.siteId(), offerId: this.offerId(), item }
+      }
+    );
+    if (await firstValueFrom(dialogRef.afterClosed())) {
+      this.pageError.set(null);
+      this.pageMessage.set('Manual item saved.');
+    }
+  }
+
+  async removeManualItem(item: OfferManualItem): Promise<void> {
+    if (!this.isDraft() || this.isManualItemMutating() || this.isFinalizing()) return;
+
+    this.clearFeedback();
+    try {
+      await this.offersService.removeManualItemMutation.mutateAsync({
+        siteId: this.siteId(), offerId: this.offerId(), itemId: item.id
+      });
+      this.pageMessage.set('Manual item removed.');
+    } catch (error) {
+      this.pageError.set(getOfferError(error, 'The manual item could not be removed.'));
+    }
+  }
+
   async createProposal(): Promise<void> {
     const offer = this.offer();
     if (
       !offer ||
+      offer.revisionProposalId ||
       offer.status !== 'Finalized' ||
       !this.canCreateProposal() ||
       this.proposalsService.createMutation.isPending()
@@ -265,6 +324,41 @@ export class OfferWorkspacePage {
     }
   }
 
+  readonly isStartingRevision = signal(false);
+
+  async startRevision(baseId: string): Promise<void> {
+    if (this.offer()?.revisionProposalId || this.isStartingRevision()) {
+      return;
+    }
+
+    this.clearFeedback();
+    this.isStartingRevision.set(true);
+    try {
+      const draft = await this.proposalsService.startRevision(this.siteId(), baseId);
+      await this.openProposal(draft.id);
+    } catch (error) {
+      this.pageError.set(getProposalError(error));
+    } finally {
+      this.isStartingRevision.set(false);
+    }
+  }
+
+  async returnToRevision(revisionId: string): Promise<void> {
+    if (this.metadataForm.dirty || this.pricingMatrix()?.hasUnsavedEdits() ||
+        this.commercialSummary()?.hasUnsavedEdits() || this.selectedActivities()?.hasUnsavedEdits()) {
+      this.pageError.set('Save or cancel unsaved Offer edits before returning to the revision.');
+      return;
+    }
+    if (this.isSaving() || this.pricingMatrix()?.isMutating() || this.commercialSummary()?.isMutating() ||
+        this.selectedActivities()?.isMutating() || this.isManualItemMutating() ||
+        this.offersService.addActivityMutation.isPending()) {
+      this.pageError.set('Wait for the current Offer change to finish before returning to the revision.');
+      return;
+    }
+
+    await this.openProposal(revisionId);
+  }
+
   async openProposal(proposalId: string): Promise<void> {
     await this.router.navigate([
       '/sites',
@@ -286,7 +380,8 @@ export class OfferWorkspacePage {
     return this.proposalsService.createMutation.isPending();
   }
 
-  formatMoney(value: number): string {
+  formatMoney(value: number | string): string {
+    if (typeof value === 'string') return `${value} EUR`;
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: 'EUR'

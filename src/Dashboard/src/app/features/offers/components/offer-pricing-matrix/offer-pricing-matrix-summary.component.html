@@ -6,10 +6,10 @@
   @if (matrix(); as currentMatrix) {
     <div class="offer-pricing__totals" aria-label="Offer pricing totals">
       <span [class.offer-pricing__incomplete]="!currentMatrix.requiredPricingComplete">
-        Required: {{ currentMatrix.requiredPricingComplete ? formatCurrency(currentMatrix.requiredTotal) : 'Incomplete' }}
+        Required: {{ currentMatrix.requiredPricingComplete ? formatCurrency(currentMatrix.exactRequiredTotal ?? currentMatrix.requiredTotal) : 'Incomplete' }}
       </span>
       <span [class.offer-pricing__incomplete]="!currentMatrix.optionalPricingComplete">
-        Optional: {{ currentMatrix.optionalPricingComplete ? formatCurrency(currentMatrix.optionalTotal) : 'Incomplete' }}
+        Optional: {{ currentMatrix.optionalPricingComplete ? formatCurrency(currentMatrix.exactOptionalTotal ?? currentMatrix.optionalTotal) : 'Incomplete' }}
       </span>
     </div>
   }

@@ -10,6 +10,7 @@ import { firstValueFrom } from 'rxjs';
 import { buildApiUrl } from '../../../core/api/api-url';
 import { DataTableState } from '../../../shared/data-table/data-table.types';
 import { RetailerListingsService } from '../../retailer-listings/services/retailer-listings.service';
+import { DraftPricingReview, DraftPricingReviewRequest } from '../models/draft-price-review.models';
 import {
   AddOfferActivityRequest,
   AddOfferPricingRetailerRequest,
@@ -18,6 +19,8 @@ import {
   OfferActivityCatalogNode,
   OfferDetails,
   OfferFinalizationReadiness,
+  OfferManualItem,
+  OfferManualItemInput,
   OfferOnlinePriceCollectionOptions,
   OfferOnlinePriceCollectionStartResponse,
   OfferProductCandidate,
@@ -59,6 +62,15 @@ interface OfferRouteIdentity {
 
 interface OfferCatalogRouteIdentity extends OfferRouteIdentity {
   searchTerm: string;
+}
+
+interface SaveOfferManualItemRequest extends OfferRouteIdentity {
+  item: OfferManualItemInput;
+  itemId?: string;
+}
+
+interface RemoveOfferManualItemRequest extends OfferRouteIdentity {
+  itemId: string;
 }
 
 interface OfferActivityCreatedResponse {
@@ -127,13 +139,7 @@ export class OffersService {
   readonly offerDetailsQuery = injectQuery<OfferDetails>(() => {
     const route = this.detailRoute();
     return {
-      queryKey: [
-        'offers',
-        'site',
-        route.siteId,
-        'detail',
-        route.offerId
-      ] as const,
+      queryKey: this.detailsQueryKey(route.siteId, route.offerId),
       queryFn: () =>
         firstValueFrom(
           this.http.get<OfferDetails>(
@@ -335,6 +341,29 @@ export class OffersService {
       ),
     onSuccess: async (_, request) =>
       this.invalidateOfferWorkspace(request.siteId, request.offerId)
+  }));
+
+  readonly saveManualItemMutation = injectMutation<
+    OfferManualItem | void,
+    Error,
+    SaveOfferManualItemRequest
+  >(() => ({
+    mutationKey: ['offers', 'manual-item', 'save'],
+    mutationFn: ({ siteId, offerId, itemId, item }) => {
+      const path = `/sites/${siteId}/offers/${offerId}/manual-items`;
+      return itemId
+        ? firstValueFrom(this.http.put<void>(buildApiUrl(`${path}/${itemId}`), item))
+        : firstValueFrom(this.http.post<OfferManualItem>(buildApiUrl(path), item));
+    },
+    onSuccess: (_, { siteId, offerId }) => this.invalidateOfferWorkspace(siteId, offerId)
+  }));
+
+  readonly removeManualItemMutation = injectMutation<void, Error, RemoveOfferManualItemRequest>(() => ({
+    mutationKey: ['offers', 'manual-item', 'remove'],
+    mutationFn: ({ siteId, offerId, itemId }) => firstValueFrom(this.http.delete<void>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/manual-items/${itemId}`)
+    )),
+    onSuccess: (_, { siteId, offerId }) => this.invalidateOfferWorkspace(siteId, offerId)
   }));
 
   readonly updateMeasurementsMutation = injectMutation<
@@ -648,6 +677,21 @@ export class OffersService {
     return this.invalidateOfferWorkspace(siteId, offerId);
   }
 
+  reviewDraftPricing(siteId: string, offerId: string, request: DraftPricingReviewRequest): Promise<DraftPricingReview> {
+    return firstValueFrom(this.http.post<DraftPricingReview>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/pricing/comparison`), request
+    ));
+  }
+
+  async applyDraftPricing(
+    siteId: string, offerId: string, review: DraftPricingReviewRequest, previewToken: string
+  ): Promise<void> {
+    await firstValueFrom(this.http.put<void>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/pricing/comparison`), { review, previewToken }
+    ));
+    await this.invalidateOfferPricingMutation(siteId, offerId);
+  }
+
   archiveOffer(siteId: string, offerId: string): Promise<void> {
     return this.archiveOfferMutation.mutateAsync({ siteId, offerId });
   }
@@ -787,6 +831,18 @@ export class OffersService {
         exact: true
       })
     ]);
+  }
+
+  async refreshRevisionCopy(siteId: string, offerId: string): Promise<void> {
+    const keys = [
+      this.detailsQueryKey(siteId, offerId),
+      this.pricingQueryKey(siteId, offerId),
+      this.readinessQueryKey(siteId, offerId),
+      this.onlineCollectionOptionsKey(siteId, offerId),
+      this.onlineCollectionRunsKey(siteId, offerId)
+    ];
+    // Drop cached Draft data immediately and refetch active workspace queries.
+    await Promise.all(keys.map(queryKey => this.queryClient.resetQueries({ queryKey, exact: true })));
   }
 
   private async invalidateSiteOffers(siteId: string): Promise<void> {
@@ -937,6 +993,10 @@ export class OffersService {
             }
           : matrix
     );
+  }
+
+  private detailsQueryKey(siteId: string, offerId: string) {
+    return ['offers', 'site', siteId, 'detail', offerId] as const;
   }
 
   private readinessQueryKey(siteId: string, offerId: string) {

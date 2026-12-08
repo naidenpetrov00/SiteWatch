@@ -22,6 +22,7 @@ export class AuthSessionService {
     return typeof id === 'string' ? id : '';
   });
   readonly isAdministrator = computed(() => this.claims()?.['UserType'] === 'Administrator');
+  readonly isWorker = computed(() => this.claims()?.['UserType'] === 'Worker');
   readonly isInsuranceOnly = computed(() => this.accessToken() !== null && !this.isAdministrator());
 
   constructor() {

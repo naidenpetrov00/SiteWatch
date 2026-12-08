@@ -13,10 +13,15 @@ public interface IProposalService
         UpdateProposalMetadataCommand request,
         CancellationToken cancellationToken);
 
-    Task IssueAsync(
-        Guid siteId,
-        Guid proposalId,
-        CancellationToken cancellationToken);
+    Task IssueAsync(IssueProposalCommand request, CancellationToken cancellationToken);
+
+    Task<Guid> StartRevisionAsync(StartProposalRevisionCommand request, CancellationToken cancellationToken);
+    Task LinkChangeRequestAsync(LinkProposalChangeRequestCommand request, CancellationToken cancellationToken);
+    Task DiscardRevisionAsync(DiscardProposalRevisionCommand request, CancellationToken cancellationToken);
+    Task<ProposalRevisionReviewDto> ReviewRevisionAsync(ProposalRevisionReviewQuery request, CancellationToken cancellationToken);
+    Task<ClientProposalDetailsDto> RequestChangesAsync(RequestProposalChangesCommand request, CancellationToken cancellationToken);
+    Task<ClientProposalDetailsDto> WithdrawChangesAsync(WithdrawProposalChangesCommand request, CancellationToken cancellationToken);
+    Task ClarifyChangesAsync(ClarifyProposalChangesCommand request, CancellationToken cancellationToken);
 
     Task<ProposalDetailsDto> GetByIdAsync(
         Guid siteId,

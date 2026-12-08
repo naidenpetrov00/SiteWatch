@@ -1,4 +1,5 @@
 using System.Data;
+using Application.Offers.Pricing;
 using Application.Proposals;
 using Application.SeedWork.Exceptions;
 using Application.SeedWork.Interfaces;
@@ -7,19 +8,44 @@ using Ardalis.GuardClauses;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
 using Infrastructure.Data;
+using Infrastructure.Offers.Services;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Proposals;
 
-internal sealed class ProposalService(
-    ApplicationDbContext dbContext,
-    IUser user,
-    IIdentityService identityService,
-    ProposalPdfRenderer pdfRenderer,
-    ProposalDocumentBlobStorage documentStorage,
-    ILogger<ProposalService> logger) : IProposalService
+internal sealed partial class ProposalService : IProposalService
 {
+    private readonly ApplicationDbContext dbContext;
+    private readonly IUser user;
+    private readonly IIdentityService identityService;
+    private readonly ProposalPdfRenderer pdfRenderer;
+    private readonly ProposalDocumentBlobStorage documentStorage;
+    private readonly ILogger<ProposalService> logger;
+    private readonly OfferService offerService;
+    private readonly TimeProvider clock;
+
+    public ProposalService(
+        ApplicationDbContext dbContext,
+        IUser user,
+        IIdentityService identityService,
+        ProposalPdfRenderer pdfRenderer,
+        ProposalDocumentBlobStorage documentStorage,
+        ILogger<ProposalService> logger,
+        OfferService offerService,
+        TimeProvider clock)
+    {
+        this.dbContext = dbContext;
+        this.user = user;
+        this.identityService = identityService;
+        this.pdfRenderer = pdfRenderer;
+        this.documentStorage = documentStorage;
+        this.logger = logger;
+        this.offerService = offerService;
+        this.clock = clock;
+    }
+
     public async Task<Guid> CreateAsync(
         Guid siteId,
         Guid offerId,
@@ -32,6 +58,7 @@ internal sealed class ProposalService(
         var offer = await dbContext.Offers
             .Include(item => item.Site)
             .ThenInclude(site => site.PrimaryClientUser)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(item => item.ProductLines)
@@ -42,45 +69,30 @@ internal sealed class ProposalService(
                 cancellationToken)
             ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
 
+        if (offer.RevisionProposalId.HasValue)
+        {
+            throw new ProposalConflictException("Issue this working copy through its Proposal revision draft.");
+        }
+
         if (offer.Status != OfferStatus.Finalized)
         {
             throw new ProposalConflictException(
                 "A Proposal can only be created from a finalized Offer.");
         }
 
+        if (await dbContext.Proposals.AnyAsync(
+                proposal => proposal.SourceOfferId == offerId && proposal.RevisionNumber == 1, cancellationToken))
+        {
+            throw new ProposalConflictException("Use Proposal History to continue this Proposal series.");
+        }
+
         var recipient = offer.Site.PrimaryClientUser
             ?? throw new ProposalConflictException(
                 "Select a Primary Client Recipient for the Site before creating a Proposal.");
-        var existing = await dbContext.Proposals
-            .Where(proposal => proposal.SourceOfferId == offerId)
-            .OrderBy(proposal => proposal.RevisionNumber)
-            .ToListAsync(cancellationToken);
-        if (existing.Any(proposal => proposal.Status == ProposalStatus.Draft))
-        {
-            throw new ProposalConflictException(
-                "Issue the existing draft Proposal before creating another revision.");
-        }
-
-        if (existing.Count > 0 && existing[^1].Status == ProposalStatus.Accepted)
-        {
-            throw new ProposalConflictException(
-                "An accepted Proposal is terminal; another revision cannot be created.");
-        }
-
-        var revisionNumber = existing.Count == 0
-            ? 1
-            : checked(existing[^1].RevisionNumber + 1);
-        int? proposalNumber = existing.Count == 0
-            ? null
-            : existing[0].NumberId;
         Proposal proposal;
         try
         {
-            proposal = Proposal.Create(
-                offer,
-                recipient,
-                revisionNumber,
-                proposalNumber);
+            proposal = Proposal.Create(offer, recipient, revisionNumber: 1);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException
@@ -97,7 +109,7 @@ internal sealed class ProposalService(
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (Exception exception) when (exception is DbUpdateException or SqlException { Number: 1205 or 1222 })
         {
             throw new ProposalConflictException(
                 "The Proposal revision could not be created because its source changed.",
@@ -107,95 +119,99 @@ internal sealed class ProposalService(
         return proposal.Id;
     }
 
-    public async Task UpdateMetadataAsync(
-        UpdateProposalMetadataCommand request,
-        CancellationToken cancellationToken)
+    public Task UpdateMetadataAsync(UpdateProposalMetadataCommand request, CancellationToken cancellationToken) =>
+        InFamilyAsync(request.SiteId, request.ProposalId, async () =>
+        {
+            var proposal = await FindProposalAsync(request.SiteId, request.ProposalId, cancellationToken);
+            proposal.UpdateMetadata(request.ValidUntil, request.PublicNotes, request.PaymentTerms);
+            proposal.UpdateChangeSummary(request.ChangeSummary);
+            SetAuditValues(proposal, isNew: false);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
+
+    public async Task IssueAsync(IssueProposalCommand request, CancellationToken cancellationToken)
     {
-        var proposal = await dbContext.Proposals.SingleOrDefaultAsync(
-            item => item.Id == request.ProposalId && item.SiteId == request.SiteId,
-            cancellationToken)
-            ?? throw new NotFoundException(nameof(Proposal), request.ProposalId.ToString());
-
-        try
-        {
-            proposal.UpdateMetadata(
-                request.ValidUntil,
-                request.PublicNotes,
-                request.PaymentTerms);
-        }
-        catch (InvalidOperationException exception)
-        {
-            throw new ProposalConflictException(exception.Message, exception);
-        }
-
-        SetAuditValues(proposal, isNew: false);
-        await SaveMutationAsync(
-            "The Proposal metadata could not be updated because the revision changed.",
-            cancellationToken);
-    }
-
-    public async Task IssueAsync(
-        Guid siteId,
-        Guid proposalId,
-        CancellationToken cancellationToken)
-    {
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable,
-            cancellationToken);
-        var proposal = await LoadProposalAsync(siteId, proposalId, tracked: true, cancellationToken);
-        await dbContext.Proposals
-            .Where(item => item.SourceOfferId == proposal.SourceOfferId)
-            .Select(item => item.RevisionNumber)
-            .ToListAsync(cancellationToken);
-        try
-        {
-            proposal.EnsureCanIssue();
-        }
-        catch (InvalidOperationException exception)
-        {
-            throw new ProposalConflictException(exception.Message, exception);
-        }
-
-        var issuedAt = DateTimeOffset.UtcNow;
-        var issuedBy = user.Id ?? throw new UnauthorizedAccessException();
-        byte[] pdf;
-        try
-        {
-            pdf = pdfRenderer.Render(proposal, issuedAt);
-        }
-        catch (Exception exception)
-        {
-            throw new ProposalConflictException(
-                "The Proposal PDF could not be generated from its snapshot.",
-                exception);
-        }
-
         StoredProposalDocument? stored = null;
         try
         {
-            stored = await documentStorage.UploadAsync(
-                proposal.Id,
-                proposal.NumberId,
-                proposal.RevisionNumber,
-                pdf,
-                issuedAt,
-                cancellationToken);
-            var document = ProposalDocument.Create(
-                proposal,
-                stored.BlobName,
-                stored.FileName,
-                stored.ContentType,
-                stored.ContentLength,
-                stored.Sha256,
-                stored.StoredAt);
-            dbContext.ProposalDocuments.Add(document);
-            proposal.Issue(issuedAt, issuedBy, document);
-            proposal.LastModified = issuedAt;
-            proposal.LastModifiedBy = issuedBy;
-            await SaveMutationAsync(
-                "The Proposal could not be issued because the revision changed.",
-                cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await InFamilyAsync(request.SiteId, request.ProposalId, async () =>
+            {
+                var proposal = await LoadProposalAsync(request.SiteId, request.ProposalId, tracked: true, cancellationToken);
+                var issuedAt = clock.GetUtcNow();
+                var issuedBy = GetCurrentUserId();
+                ProposalChangeRequest? openRequest = null;
+                if (proposal.RevisionNumber > 1)
+                {
+                    var previous = await GetRevisionBaseAsync(proposal, cancellationToken);
+                    await RequireCurrentIssuedAsync(previous, cancellationToken, allowRejected: true);
+                    var copy = await LoadWorkingCopyAsync(proposal, cancellationToken);
+                    openRequest = await FindOpenRequestAsync(previous.Id, cancellationToken);
+                    if (openRequest is not null && openRequest.Id != proposal.ChangeRequestId)
+                    {
+                        throw new ProposalConflictException(
+                            "Link the current open change request and review the revision again before issuing.");
+                    }
+
+                    var readiness = await offerService.EvaluateReadinessAsync(copy, cancellationToken);
+                    if (!string.Equals(request.ReviewVersion,
+                            ReviewVersion(proposal, previous, copy, openRequest, readiness.Warnings), StringComparison.Ordinal))
+                    {
+                        throw new ProposalConflictException("The revision, pricing warnings or request changed. Review it again before issuing.");
+                    }
+
+                    if (!ProposalActions.IsValid(proposal, ProposalActions.Today(issuedAt)))
+                    {
+                        throw new ProposalConflictException("Set Valid Until to today or a later date.");
+                    }
+
+                    var recipientHasAccess = await dbContext.Sites.AnyAsync(site =>
+                        site.Id == proposal.SiteId && site.Users.Any(person => person.Id == proposal.RecipientUserId),
+                        cancellationToken);
+                    if (!recipientHasAccess)
+                    {
+                        throw new ProposalConflictException("The Proposal recipient no longer has access to this Site.");
+                    }
+
+                    if (!readiness.CanFinalize)
+                    {
+                        throw new ProposalConflictException(string.Join(" ", readiness.BlockingReasons));
+                    }
+
+                    copy.Finalize(issuedAt, issuedBy);
+                    copy.LastModified = issuedAt;
+                    copy.LastModifiedBy = issuedBy;
+                    proposal.SnapshotRevision(copy);
+                    dbContext.ProposalActivities.AddRange(proposal.Activities);
+                    dbContext.ProposalProductLines.AddRange(proposal.ProductLines);
+                    dbContext.Set<ProposalManualItem>().AddRange(proposal.ManualItems);
+                }
+
+                proposal.EnsureCanIssue();
+                byte[] pdf;
+                try
+                {
+                    pdf = pdfRenderer.Render(proposal, issuedAt);
+                }
+                catch (Exception exception)
+                {
+                    throw new ProposalConflictException("The Proposal PDF could not be generated from its snapshot.", exception);
+                }
+
+                var uploaded = await documentStorage.UploadAsync(
+                    proposal.Id, proposal.NumberId, proposal.RevisionNumber, pdf, issuedAt, cancellationToken);
+                stored = uploaded;
+                var document = ProposalDocument.Create(
+                    proposal, uploaded.BlobName, uploaded.FileName, uploaded.ContentType,
+                    uploaded.ContentLength, uploaded.Sha256, uploaded.StoredAt);
+                dbContext.ProposalDocuments.Add(document);
+                proposal.Issue(issuedAt, issuedBy, document);
+                proposal.LastModified = issuedAt;
+                proposal.LastModifiedBy = issuedBy;
+                openRequest?.ResolveWithRevision(issuedBy, issuedAt, proposal.Id);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return true;
+            }, cancellationToken);
         }
         catch
         {
@@ -203,16 +219,16 @@ internal sealed class ProposalService(
             {
                 try
                 {
-                    await documentStorage.DeleteIfExistsAsync(
-                        stored.BlobName,
-                        CancellationToken.None);
+                    // The commit outcome may be ambiguous when the connection drops.
+                    if (!await dbContext.ProposalDocuments.AsNoTracking().AnyAsync(
+                            document => document.BlobName == stored.BlobName, CancellationToken.None))
+                    {
+                        await documentStorage.DeleteIfExistsAsync(stored.BlobName, CancellationToken.None);
+                    }
                 }
                 catch (Exception cleanupException)
                 {
-                    logger.LogWarning(
-                        cleanupException,
-                        "Unable to remove orphaned Proposal PDF blob {BlobName}.",
-                        stored.BlobName);
+                    logger.LogWarning(cleanupException, "Unable to clean up Proposal PDF blob {BlobName}.", stored.BlobName);
                 }
             }
 
@@ -233,40 +249,82 @@ internal sealed class ProposalService(
         var supersededBy = await GetSupersedingRevisionAsync(
             proposal,
             cancellationToken);
-        return ProposalDetailsDto.From(proposal, supersededBy);
+        var previous = proposal.PreviousProposalId is { } baseId
+            ? await dbContext.Proposals.AsNoTracking().SingleAsync(item => item.Id == baseId, cancellationToken)
+            : proposal.RevisionNumber > 1 && proposal.Status == ProposalStatus.Draft
+                ? await FindLatestIssuedAsync(proposal, cancellationToken)
+                : null;
+        var activeDraft = proposal.IsClientVisible() && !supersededBy.HasValue
+            ? await FindDraftAsync(proposal, cancellationToken)
+            : null;
+        var requests = await LoadRequestsAsync(proposal.Id, cancellationToken);
+        var baseRequests = previous is null ? requests : await LoadRequestsAsync(previous.Id, cancellationToken);
+        var openRequest = (proposal.Status == ProposalStatus.Draft ? baseRequests : requests)
+            .SingleOrDefault(item => item.Status == ProposalChangeRequestStatus.Open);
+        var linkedRequest = baseRequests.SingleOrDefault(item => item.Id == proposal.ChangeRequestId);
+        var openRequestRevision = proposal.Status == ProposalStatus.Draft
+            ? previous?.RevisionNumber ?? proposal.RevisionNumber : proposal.RevisionNumber;
+        return ProposalDetailsDto.From(proposal, supersededBy) with
+        {
+            BaseProposalId = previous?.Id,
+            BaseRevisionNumber = previous?.RevisionNumber,
+            WorkingOfferId = proposal.PreviousProposalId.HasValue ? proposal.SourceOfferId : null,
+            HistoryOfferId = proposal.RevisionNumber == 1 ? proposal.SourceOfferId
+                : await Family(proposal).AsNoTracking().Where(item => item.RevisionNumber == 1)
+                    .Select(item => (Guid?)item.SourceOfferId).SingleAsync(cancellationToken),
+            ActiveRevisionDraftId = activeDraft?.Id,
+            CanStartRevision = !supersededBy.HasValue && (proposal.Status is ProposalStatus.Issued or ProposalStatus.Rejected),
+            CanRespond = ProposalActions.CanAccept(proposal, supersededBy,
+                requests.Any(item => item.Status == ProposalChangeRequestStatus.Open), ProposalActions.Today(clock.GetUtcNow())),
+            ChangeSummary = proposal.ChangeSummary,
+            DiscardReason = proposal.DiscardReason,
+            OpenChangeRequest = openRequest is null ? null : ProposalChangeRequestDto.From(openRequest, openRequestRevision),
+            LinkedChangeRequest = linkedRequest is null ? null : ProposalChangeRequestDto.From(linkedRequest, previous?.RevisionNumber ?? proposal.RevisionNumber),
+            ChangeRequests = requests.Select(item => ProposalChangeRequestDto.From(item, proposal.RevisionNumber)).ToList()
+        };
     }
 
     public async Task<IReadOnlyList<ProposalSummaryDto>> GetHistoryAsync(
-        Guid siteId,
-        Guid offerId,
-        CancellationToken cancellationToken)
+        Guid siteId, Guid offerId, CancellationToken cancellationToken)
     {
-        var offerExists = await dbContext.Offers.AsNoTracking().AnyAsync(
-            offer => offer.Id == offerId && offer.SiteId == siteId,
-            cancellationToken);
-        if (!offerExists)
+        if (!await dbContext.Offers.AsNoTracking().AnyAsync(
+                offer => offer.Id == offerId && offer.SiteId == siteId, cancellationToken))
         {
             throw new NotFoundException(nameof(Offer), offerId.ToString());
         }
 
-        var proposals = await dbContext.Proposals
-            .AsNoTracking()
-            .Where(proposal => proposal.SiteId == siteId
-                && proposal.SourceOfferId == offerId)
-            .OrderByDescending(proposal => proposal.RevisionNumber)
-            .ToListAsync(cancellationToken);
-        var highestClientVisibleRevision = proposals
-            .Where(IsClientVisible)
-            .Select(proposal => (int?)proposal.RevisionNumber)
-            .Max();
-        return proposals
-            .Select(proposal => ProposalSummaryDto.From(
-                proposal,
-                highestClientVisibleRevision.HasValue
-                    && highestClientVisibleRevision.Value > proposal.RevisionNumber
-                    ? highestClientVisibleRevision
-                    : null))
-            .ToList();
+        var number = await dbContext.Proposals.AsNoTracking()
+            .Where(item => item.SiteId == siteId && item.SourceOfferId == offerId)
+            .Select(item => (int?)item.NumberId).FirstOrDefaultAsync(cancellationToken);
+        if (!number.HasValue)
+        {
+            return [];
+        }
+
+        var proposals = await dbContext.Proposals.AsNoTracking()
+            .Where(item => item.SiteId == siteId && item.NumberId == number)
+            .OrderByDescending(item => item.RevisionNumber)
+            .ThenBy(item => item.Status == ProposalStatus.Discarded)
+            .ThenByDescending(item => item.Created)
+            .Select(item => new
+            {
+                Proposal = item,
+                HasManualItems = item.ManualItems.Any(),
+                HasOpenRequest = dbContext.ProposalChangeRequests.Any(request =>
+                    request.ProposalId == item.Id && request.Status == ProposalChangeRequestStatus.Open)
+            }).ToListAsync(cancellationToken);
+        var latestIssued = proposals.Where(item => item.Proposal.IsClientVisible())
+            .Select(item => (int?)item.Proposal.RevisionNumber).Max();
+        var today = ProposalActions.Today(clock.GetUtcNow());
+        return proposals.Select(item =>
+        {
+            int? supersededBy = latestIssued > item.Proposal.RevisionNumber ? latestIssued : null;
+            return ProposalSummaryDto.From(item.Proposal, supersededBy, item.HasManualItems) with
+            {
+                HasOpenChangeRequest = item.HasOpenRequest,
+                CanRespond = ProposalActions.CanAccept(item.Proposal, supersededBy, item.HasOpenRequest, today)
+            };
+        }).ToList();
     }
 
     public async Task<ProposalPdfInfoDto> GetPdfInfoAsync(
@@ -281,7 +339,7 @@ internal sealed class ProposalService(
                 item => item.Id == proposalId && item.SiteId == siteId,
                 cancellationToken)
             ?? throw new NotFoundException(nameof(Proposal), proposalId.ToString());
-        if (!IsClientVisible(proposal) || proposal.Document is null)
+        if (!proposal.IsClientVisible() || proposal.Document is null)
         {
             throw new ProposalConflictException(
                 "A PDF is available only for an issued Proposal.");
@@ -310,7 +368,7 @@ internal sealed class ProposalService(
                 item => item.Id == proposalId && item.SiteId == siteId,
                 cancellationToken)
             ?? throw new NotFoundException(nameof(Proposal), proposalId.ToString());
-        if (!IsClientVisible(proposal) || proposal.Document is null)
+        if (!proposal.IsClientVisible() || proposal.Document is null)
         {
             throw new NotFoundException("Proposal PDF", proposalId.ToString());
         }
@@ -346,126 +404,114 @@ internal sealed class ProposalService(
                     || proposal.Status == ProposalStatus.Rejected))
             .OrderByDescending(proposal => proposal.IssuedAt)
             .ThenByDescending(proposal => proposal.RevisionNumber)
-            .ToListAsync(cancellationToken);
-
-        var sourceOfferIds = proposals
-            .Select(proposal => proposal.SourceOfferId)
-            .Distinct()
-            .ToList();
-        var clientVisibleRevisions = await dbContext.Proposals
-            .AsNoTracking()
-            .Where(proposal => sourceOfferIds.Contains(proposal.SourceOfferId)
-                && (proposal.Status == ProposalStatus.Issued
-                    || proposal.Status == ProposalStatus.Accepted
-                    || proposal.Status == ProposalStatus.Rejected))
             .Select(proposal => new
             {
-                proposal.SourceOfferId,
-                proposal.RevisionNumber
+                Proposal = proposal,
+                HasManualItems = proposal.ManualItems.Any(),
+                HasOpenRequest = dbContext.ProposalChangeRequests.Any(request =>
+                    request.ProposalId == proposal.Id && request.Status == ProposalChangeRequestStatus.Open),
+                HasPendingSupplement = proposal.Status == ProposalStatus.Accepted
+                    && dbContext.Set<ProposalSupplement>().Any(item => item.ProposalId == proposal.Id
+                        && item.Status == SupplementStatus.Pending),
+                ApprovedPriceDelta = proposal.Status == ProposalStatus.Accepted
+                    ? dbContext.Set<ProposalSupplement>().Where(item => item.ProposalId == proposal.Id
+                        && item.Status == SupplementStatus.Approved).Sum(item => item.PriceDelta)
+                    : 0m,
+                SupersededBy = dbContext.Proposals
+                    .Where(candidate => candidate.SiteId == proposal.SiteId && candidate.NumberId == proposal.NumberId
+                        && candidate.RevisionNumber > proposal.RevisionNumber && candidate.IssuedAt != null)
+                    .Max(candidate => (int?)candidate.RevisionNumber)
             })
             .ToListAsync(cancellationToken);
-        var highestByOffer = clientVisibleRevisions
-            .GroupBy(proposal => proposal.SourceOfferId)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Max(proposal => proposal.RevisionNumber));
-        return proposals.Select(proposal =>
+        var today = ProposalActions.Today(clock.GetUtcNow());
+        return proposals.Select(item => ClientProposalSummaryDto.From(
+            item.Proposal, item.SupersededBy, item.HasManualItems, item.HasOpenRequest, today) with
         {
-            var highest = highestByOffer[proposal.SourceOfferId];
-            return ClientProposalSummaryDto.From(
-                proposal,
-                highest > proposal.RevisionNumber ? highest : null);
+            HasPendingSupplement = item.HasPendingSupplement,
+            CurrentAgreedTotal = item.Proposal.Status == ProposalStatus.Accepted
+                ? ExactCommercialTotalsDto.FormatAmount(item.Proposal.Total + item.ApprovedPriceDelta)
+                : null
         }).ToList();
     }
 
-    public async Task<ClientProposalDetailsDto> GetClientByIdAsync(
+    public Task<ClientProposalDetailsDto> GetClientByIdAsync(
         Guid siteId,
         Guid proposalId,
-        CancellationToken cancellationToken)
-    {
-        var userId = GetCurrentUserId();
-        var viewedAt = DateTimeOffset.UtcNow;
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.ReadCommitted,
-            cancellationToken);
-        await dbContext.Proposals
-            .Where(proposal => proposal.Id == proposalId
-                && proposal.SiteId == siteId
-                && proposal.RecipientUserId == userId
-                && proposal.Site.Users.Any(siteUser => siteUser.Id == userId)
-                && (proposal.Status == ProposalStatus.Issued
-                    || proposal.Status == ProposalStatus.Accepted
-                    || proposal.Status == ProposalStatus.Rejected)
-                && proposal.FirstViewedAt == null)
-            .ExecuteUpdateAsync(
-                updates => updates.SetProperty(
-                    proposal => proposal.FirstViewedAt,
-                    viewedAt),
-                cancellationToken);
-
-        var proposal = await LoadAuthorizedClientProposalAsync(
-            siteId,
-            proposalId,
-            userId,
-            tracked: false,
-            cancellationToken);
-        var supersededBy = await GetSupersedingRevisionAsync(
-            proposal,
-            cancellationToken);
-        var details = ClientProposalDetailsDto.From(proposal, supersededBy);
-        await transaction.CommitAsync(cancellationToken);
-        return details;
-    }
-
-    public async Task<ClientProposalDetailsDto> RespondAsync(
-        RespondToProposalCommand request,
-        CancellationToken cancellationToken)
-    {
-        var userId = GetCurrentUserId();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable,
-            cancellationToken);
-        var proposal = await LoadAuthorizedClientProposalAsync(
-            request.SiteId,
-            request.ProposalId,
-            userId,
-            tracked: true,
-            cancellationToken);
-        var supersedingRevision = await GetSupersedingRevisionAsync(
-            proposal,
-            cancellationToken);
-        if (supersedingRevision.HasValue)
+        CancellationToken cancellationToken) =>
+        InFamilyAsync(siteId, proposalId, async () =>
         {
-            throw new ProposalConflictException(
-                $"Revision {proposal.RevisionNumber} was superseded by revision {supersedingRevision.Value}.");
-        }
+            var userId = GetCurrentUserId();
+            var viewedAt = clock.GetUtcNow();
+            await dbContext.Proposals
+                .Where(proposal => proposal.Id == proposalId
+                    && proposal.SiteId == siteId
+                    && proposal.RecipientUserId == userId
+                    && proposal.Site.Users.Any(siteUser => siteUser.Id == userId)
+                    && (proposal.Status == ProposalStatus.Issued
+                        || proposal.Status == ProposalStatus.Accepted
+                        || proposal.Status == ProposalStatus.Rejected)
+                    && proposal.FirstViewedAt == null)
+                .ExecuteUpdateAsync(
+                    updates => updates.SetProperty(
+                        proposal => proposal.FirstViewedAt,
+                        viewedAt),
+                    cancellationToken);
 
-        var decision = string.Equals(
-            request.Decision,
-            nameof(ProposalStatus.Accepted),
-            StringComparison.Ordinal)
-            ? ProposalStatus.Accepted
-            : ProposalStatus.Rejected;
-        try
-        {
-            proposal.Respond(
-                decision,
-                DateTimeOffset.UtcNow,
+            var proposal = await LoadAuthorizedClientProposalAsync(
+                siteId,
+                proposalId,
                 userId,
-                request.Comment);
-            await SaveMutationAsync(
-                "The Proposal response could not be saved because its state changed.",
+                tracked: false,
                 cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (Exception exception) when (
-            exception is InvalidOperationException or ArgumentException)
-        {
-            throw new ProposalConflictException(exception.Message, exception);
-        }
+            var supersededBy = await GetSupersedingRevisionAsync(
+                proposal,
+                cancellationToken);
+            return await MapClientDetailsAsync(proposal, supersededBy, cancellationToken);
+        }, cancellationToken);
 
-        return ClientProposalDetailsDto.From(proposal, null);
-    }
+    public Task<ClientProposalDetailsDto> RespondAsync(RespondToProposalCommand request, CancellationToken cancellationToken) =>
+        InFamilyAsync(request.SiteId, request.ProposalId, async () =>
+        {
+            var userId = GetCurrentUserId();
+            var proposal = await LoadAuthorizedClientProposalAsync(
+                request.SiteId, request.ProposalId, userId, tracked: true, cancellationToken);
+            await RequireCurrentIssuedAsync(proposal, cancellationToken);
+            var openRequest = await FindOpenRequestAsync(proposal.Id, cancellationToken);
+            var now = clock.GetUtcNow();
+            var decision = request.Decision == nameof(ProposalStatus.Accepted)
+                ? ProposalStatus.Accepted
+                : ProposalStatus.Rejected;
+
+            if (decision == ProposalStatus.Accepted)
+            {
+                if (!ProposalActions.CanAccept(proposal, supersededBy: null, openRequest is not null, ProposalActions.Today(now)))
+                {
+                    throw new ProposalConflictException(openRequest is not null
+                        ? "Withdraw the open change request before accepting this revision."
+                        : "The validity date of this revision has passed.");
+                }
+
+                var draft = await FindDraftAsync(proposal, cancellationToken);
+                if (draft is not null)
+                {
+                    await DiscardDraftAsync(draft, "Base Accepted", cancellationToken);
+                }
+            }
+            else
+            {
+                openRequest?.CloseByRejection(userId, now);
+            }
+
+            proposal.Respond(decision, now, userId, request.Comment);
+            if (decision == ProposalStatus.Accepted)
+            {
+                dbContext.Set<WorkPlan>().Add(WorkPlan.Create(proposal));
+            }
+
+            SetAuditValues(proposal, isNew: false);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return await MapClientDetailsAsync(proposal, supersededBy: null, cancellationToken);
+        }, cancellationToken);
 
     public async Task<ProposalPdfInfoDto> GetClientPdfInfoAsync(
         Guid siteId,
@@ -525,6 +571,7 @@ internal sealed class ProposalService(
     {
         var query = dbContext.Proposals
             .Include(item => item.Document)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(item => item.ProductLines)
@@ -546,6 +593,7 @@ internal sealed class ProposalService(
     {
         var query = dbContext.Proposals
             .Include(proposal => proposal.Document)
+            .Include(proposal => proposal.ManualItems)
             .Include(proposal => proposal.Activities)
             .ThenInclude(activity => activity.Sections)
             .Include(proposal => proposal.ProductLines)
@@ -570,43 +618,17 @@ internal sealed class ProposalService(
         CancellationToken cancellationToken) =>
         await dbContext.Proposals
             .AsNoTracking()
-            .Where(candidate => candidate.SourceOfferId == proposal.SourceOfferId
-                && candidate.RevisionNumber > proposal.RevisionNumber
-                && (candidate.Status == ProposalStatus.Issued
-                    || candidate.Status == ProposalStatus.Accepted
-                    || candidate.Status == ProposalStatus.Rejected))
+            .Where(candidate => candidate.SiteId == proposal.SiteId && candidate.NumberId == proposal.NumberId
+                && candidate.RevisionNumber > proposal.RevisionNumber && candidate.IssuedAt != null)
             .Select(candidate => (int?)candidate.RevisionNumber)
             .MaxAsync(cancellationToken);
 
     private string GetCurrentUserId() =>
         user.Id ?? throw new UnauthorizedAccessException();
 
-    private static bool IsClientVisible(Proposal proposal) =>
-        proposal.Status is ProposalStatus.Issued
-            or ProposalStatus.Accepted
-            or ProposalStatus.Rejected;
-
-    private async Task SaveMutationAsync(
-        string conflictMessage,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            throw new ProposalConflictException(conflictMessage, exception);
-        }
-        catch (DbUpdateException exception)
-        {
-            throw new ProposalConflictException(conflictMessage, exception);
-        }
-    }
-
     private void SetAuditValues(Proposal proposal, bool isNew)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
         var userId = user.Id ?? throw new UnauthorizedAccessException();
         if (isNew)
         {

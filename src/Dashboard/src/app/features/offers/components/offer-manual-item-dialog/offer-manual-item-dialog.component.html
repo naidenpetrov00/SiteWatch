@@ -1,0 +1,62 @@
+<app-dialog-shell
+  [title]="data.item ? 'Edit Manual Item' : 'Add Manual Item'"
+  closeAriaLabel="Close"
+  [closeDisabled]="isSaving()"
+>
+  <form [id]="formId" [formGroup]="form" novalidate (ngSubmit)="submit()">
+    <mat-form-field appearance="outline">
+      <mat-label>Type</mat-label>
+      <mat-select formControlName="kind">
+        <mat-option value="activity">Activity</mat-option>
+        <mat-option value="product">Product or Material</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Name</mat-label>
+      <input matInput name="name" formControlName="name" maxlength="200" required />
+      <mat-error>Enter a name of up to 200 characters.</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Quantity</mat-label>
+      <input matInput name="quantity" formControlName="quantity" inputmode="decimal" required />
+      <mat-error>Enter a positive quantity with up to four decimal places.</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Unit</mat-label>
+      <input matInput name="unit" formControlName="unit" maxlength="32" required />
+      <mat-error>Enter a unit of up to 32 characters.</mat-error>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Unit Price</mat-label>
+      <input matInput name="unitPrice" formControlName="unitPrice" inputmode="decimal" required />
+      <span matTextSuffix>€</span>
+      <mat-error>Enter a price with up to two decimal places.</mat-error>
+    </mat-form-field>
+
+    @if (form.hasError('zeroProductPrice')) {
+      <p role="alert">A product or material must have a unit price greater than €0.</p>
+    } @else if (form.hasError('belowMinimum')) {
+      <p role="alert">With a positive unit price, the item total must be at least €0.01.</p>
+    } @else if (form.hasError('totalOutOfRange')) {
+      <p role="alert">The item total exceeds the supported amount.</p>
+    }
+    @if (errorMessage(); as message) {
+      <p role="alert">{{ message }}</p>
+    }
+  </form>
+
+  <app-dialog-action-bar
+    dialog-shell-actions
+    cancelLabel="Cancel"
+    submitLabel="Save"
+    [submitFormId]="formId"
+    submitButtonType="submit"
+    [cancelDisabled]="isSaving()"
+    [submitDisabled]="form.invalid || isSaving()"
+    (cancel)="close()"
+  />
+</app-dialog-shell>

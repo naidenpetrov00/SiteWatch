@@ -101,4 +101,34 @@ public sealed class OfferProductRequirement : BaseEntity
         ProductLine = null;
         return current;
     }
+
+    internal OfferProductRequirement CopyTo(OfferActivitySection section, Offer offer, IReadOnlyDictionary<Guid, int> productOrder)
+    {
+        var copy = new OfferProductRequirement
+        {
+            Id = Guid.NewGuid(),
+            OfferActivitySectionId = section.Id,
+            OfferActivitySection = section,
+            SourceRequirementId = SourceRequirementId,
+            ProductTypeId = ProductTypeId,
+            ProductTypeName = ProductTypeName,
+            ProductTypeDescription = ProductTypeDescription,
+            CategoryId = CategoryId,
+            CategoryName = CategoryName,
+            ConfiguredQuantity = ConfiguredQuantity,
+            IsRequired = IsRequired,
+            QuantityBehavior = QuantityBehavior,
+            Notes = Notes,
+            SortOrder = SortOrder,
+            CalculatedQuantity = CalculatedQuantity
+        };
+
+        if (ProductLine is not null)
+        {
+            int? sortOrder = productOrder.TryGetValue(ProductLine.Id, out var previousOrder) ? previousOrder : null;
+            copy.ProductLine = ProductLine.CopyTo(copy, offer, sortOrder);
+            offer.AddProductLine(copy.ProductLine);
+        }
+        return copy;
+    }
 }

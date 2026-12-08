@@ -75,6 +75,12 @@ export const paths = {
             `/client/sites/${siteId}/proposals/${proposalId}`,
         respond: (siteId: string, proposalId: string) =>
             `/client/sites/${siteId}/proposals/${proposalId}/response`,
+        respondToSupplement: (siteId: string, proposalId: string, supplementId: string) =>
+            `/client/sites/${siteId}/proposals/${proposalId}/supplements/${supplementId}/response`,
+        requestChanges: (siteId: string, proposalId: string) =>
+            `/client/sites/${siteId}/proposals/${proposalId}/change-requests`,
+        withdrawChanges: (siteId: string, proposalId: string, requestId: string) =>
+            `/client/sites/${siteId}/proposals/${proposalId}/change-requests/${requestId}/withdraw`,
         getPdfAccess: (siteId: string, proposalId: string) =>
             `/client/sites/${siteId}/proposals/${proposalId}/pdf-access`,
     },
