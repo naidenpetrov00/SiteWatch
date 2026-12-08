@@ -3,9 +3,15 @@ section { padding: 1rem 0; }
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: .75rem 0; }
 label { display: inline-flex; gap: .25rem; align-items: center; flex-wrap: wrap; }
 input, select { font: inherit; max-width: 100%; padding: .3rem; }
+:is(input:not([type='checkbox'], [type='radio']), select, textarea):enabled {
+  border: 1px solid var(--mat-sys-outline);
+  background-color: var(--sw-panel);
+  color: var(--mat-sys-on-surface);
+}
 input[type='number'] { width: 7rem; }
 .table-wrap { overflow-x: auto; margin: .75rem 0; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mat-sys-outline-variant, #d6dae0); }
+thead { background-color: var(--mat-sys-surface-container-high); }
 small { display: block; }
 [role='alert'] { color: var(--mat-sys-error, #a32220); }

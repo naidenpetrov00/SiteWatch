@@ -7,7 +7,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.25rem 0 0;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
 .dialog-wizard-tabs__tab {
@@ -19,7 +19,7 @@
   border-bottom: 0;
   border-radius: 0.95rem 0.95rem 0 0;
   background: transparent;
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--mat-sys-on-surface-variant);
   text-align: left;
   transition:
     background-color 160ms ease,
@@ -29,14 +29,14 @@
 }
 
 .dialog-wizard-tabs__tab:hover:not(:disabled) {
-  background: rgba(15, 23, 42, 0.04);
-  color: rgb(15, 23, 42);
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
 }
 
 .dialog-wizard-tabs__tab--active {
-  background: rgba(15, 23, 42, 0.06);
-  border-color: rgba(15, 23, 42, 0.12);
-  color: rgb(15, 23, 42);
+  background: var(--mat-sys-secondary-container);
+  border-color: var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-secondary-container);
   transform: translateY(1px);
 }
 

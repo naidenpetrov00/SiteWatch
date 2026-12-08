@@ -58,7 +58,7 @@
   padding: 1.25rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-selected__number {
@@ -135,7 +135,7 @@
   padding: 1rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-selected__requirement--missing {
@@ -212,7 +212,7 @@
 
 .offer-selected__selection-status--selected,
 .offer-selected__price-selected {
-  color: #166534;
+  color: var(--sw-success);
 }
 
 .offer-selected__price-unavailable {
@@ -252,8 +252,8 @@
 }
 
 .offer-selected__feedback--success {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--sw-success);
+  background: var(--sw-success-container);
 }
 
 .offer-selected__feedback--error {

@@ -25,7 +25,7 @@
 .activity-requirements__description {
   padding: 0.85rem 1rem;
   border-radius: 0.75rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .activity-requirements__description span,
@@ -99,7 +99,7 @@
   overflow: hidden;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.85rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .requirement-section__header,

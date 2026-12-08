@@ -32,7 +32,7 @@
   left: 0;
   min-width: 18rem;
   max-width: 22rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-pricing__scroll-hint,
@@ -264,8 +264,8 @@
 }
 
 .offer-pricing__cell--cheapest {
-  border-color: #16a34a;
-  background: color-mix(in srgb, #dcfce7 65%, transparent);
+  border-color: var(--sw-success);
+  background: color-mix(in srgb, var(--sw-success-container) 65%, transparent);
 }
 
 .offer-pricing__cell--selected {
@@ -276,10 +276,10 @@
   display: grid;
   gap: 0.2rem;
   padding: 0.65rem;
-  border: 1px dashed #92400e;
+  border: 1px dashed var(--sw-warning);
   border-radius: 0.55rem;
-  color: #78350f;
-  background: #fffbeb;
+  color: var(--sw-warning);
+  background: var(--sw-warning-container);
   font-size: 0.8rem;
 }
 
@@ -313,8 +313,8 @@
 }
 
 .offer-pricing__cheapest-label {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--sw-success);
+  background: var(--sw-success-container);
 }
 
 .offer-pricing__selected-label {

@@ -12,17 +12,17 @@
     filter 160ms ease;
 }
 
-.action-button--primary {
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+.action-button--primary:not(:disabled) {
+  box-shadow: 0 10px 24px var(--sw-shadow-strong);
 }
 
 .action-button--primary:hover:not(:disabled) {
-  box-shadow: 0 16px 30px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 16px 30px var(--sw-shadow-strong);
   transform: translateY(-1px);
 }
 
-.action-button--secondary {
-  border-color: rgba(15, 23, 42, 0.16);
+.action-button--secondary:not(:disabled) {
+  border-color: var(--mat-sys-outline);
 }
 
 .action-button:disabled {

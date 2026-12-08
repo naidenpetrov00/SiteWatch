@@ -29,7 +29,7 @@
 .issue-dialog__save-error {
   grid-column: 1 / -1;
   margin: -0.5rem 0 0;
-  color: #b91c1c;
+  color: var(--mat-sys-error);
   font-size: 0.875rem;
 }
 

@@ -45,10 +45,10 @@
   display: grid;
   gap: 1rem;
   padding: 1.25rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1.25rem;
-  background: var(--mat-sys-surface-container-lowest);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08);
+  background: var(--sw-panel);
+  box-shadow: 0 18px 48px var(--sw-shadow);
 }
 .proposal-page form,
 .proposal-page__identity dl,
@@ -66,18 +66,18 @@
   border-radius: 0.75rem;
   background: var(--mat-sys-surface-container);
 }
-.proposal-page__feedback--success { color: #166534; background: #dcfce7; }
+.proposal-page__feedback--success { color: var(--sw-success); background: var(--sw-success-container); }
 .proposal-page__feedback--error { color: var(--mat-sys-error); }
-.proposal-page__warning { color: #854d0e; background: #fef3c7; font-weight: 700; }
+.proposal-page__warning { color: var(--sw-warning); background: var(--sw-warning-container); font-weight: 700; }
 .proposal-page__snapshot-group { display: grid; gap: 0.5rem; }
 .proposal-page__table-wrap { overflow-x: auto; }
 .proposal-page table { width: 100%; border-collapse: collapse; }
 .proposal-page th,
-.proposal-page td { padding: 0.75rem; border-bottom: 1px solid rgba(15, 23, 42, 0.1); text-align: left; vertical-align: top; }
+.proposal-page td { padding: 0.75rem; border-bottom: 1px solid var(--mat-sys-outline-variant); text-align: left; vertical-align: top; }
 .proposal-page th { background: var(--mat-sys-surface-container); }
-.proposal-page__excluded-row { background: #fffbeb; }
-.proposal-page__grand-total { padding-top: 0.75rem; border-top: 2px solid rgba(15, 23, 42, 0.18); font-size: 1.1rem; }
-.proposal-page__grand-total span { display: block; color: #854d0e; font-size: 0.8rem; }
+.proposal-page__excluded-row { background: var(--sw-warning-container); }
+.proposal-page__grand-total { padding-top: 0.75rem; border-top: 2px solid var(--mat-sys-outline-variant); font-size: 1.1rem; }
+.proposal-page__grand-total span { display: block; color: var(--sw-warning); font-size: 0.8rem; }
 
 @media (max-width: 56rem) {
   .proposal-page__top-grid { grid-template-columns: 1fr; }

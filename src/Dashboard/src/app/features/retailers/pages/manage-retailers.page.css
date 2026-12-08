@@ -37,8 +37,8 @@
 }
 
 .manage-retailers-page__feedback--success {
-  color: var(--mat-sys-on-tertiary-container);
-  background: var(--mat-sys-tertiary-container);
+  color: var(--sw-success);
+  background: var(--sw-success-container);
 }
 
 .manage-retailers-page__feedback--error {

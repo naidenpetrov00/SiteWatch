@@ -8,7 +8,7 @@
   padding: 1.25rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-activity-browser__heading,

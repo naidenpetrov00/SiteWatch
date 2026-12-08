@@ -58,9 +58,9 @@
 .catalog-detail__facts div {
   min-width: 0;
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.85rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .catalog-detail__facts dt {
@@ -83,9 +83,9 @@
 }
 
 .catalog-detail__notice {
-  border: 1px dashed #92400e;
-  color: #78350f;
-  background: #fffbeb;
+  border: 1px dashed var(--sw-warning);
+  color: var(--sw-warning);
+  background: var(--sw-warning-container);
 }
 
 .catalog-detail__error {

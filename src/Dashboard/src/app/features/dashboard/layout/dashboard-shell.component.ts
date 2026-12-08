@@ -7,13 +7,13 @@ import {
   RouterOutlet
 } from '@angular/router';
 
-import { CdkMenuModule } from '@angular/cdk/menu';
+import { CdkMenu, CdkMenuModule } from '@angular/cdk/menu';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 
 import { AuthSessionService } from '../../../core/auth/services/auth-session.service';
+import { ThemePreferenceService } from '../../../core/theme/theme-preference.service';
 import { IdentityAuthService } from '../../identity/services/identity-auth.service';
 
 @Component({
@@ -25,7 +25,6 @@ import { IdentityAuthService } from '../../identity/services/identity-auth.servi
     RouterOutlet,
     MatButtonModule,
     MatIconModule,
-    MatMenuModule,
     MatToolbarModule
   ],
   templateUrl: './dashboard-shell.component.html',
@@ -44,6 +43,19 @@ export class DashboardShellComponent {
   private readonly identityAuthService = inject(IdentityAuthService);
   readonly insuranceOnly = inject(AuthSessionService).isInsuranceOnly;
   readonly isWorker = inject(AuthSessionService).isWorker;
+  protected readonly theme = inject(ThemePreferenceService);
+  protected readonly themeOptions = [
+    { value: 'system', label: 'System' },
+    { value: 'light', label: 'Light' },
+    { value: 'dark', label: 'Dark' }
+  ] as const;
+
+  protected moveThemeFocus(event: Event, menu: CdkMenu, nextIndex: number): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const optionCount = this.themeOptions.length;
+    menu.setActiveMenuItem((nextIndex + optionCount) % optionCount);
+  }
 
   async logOut(): Promise<void> {
     const signIn = this.insuranceOnly() ? '/insurance/sign-in' : '/sign-in';
