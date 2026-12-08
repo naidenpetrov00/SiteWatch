@@ -77,7 +77,8 @@ export class OfferFinalizeConfirmDialogComponent {
     }
   }
 
-  formatCurrency(value: number | null): string {
+  formatCurrency(value: number | string | null): string {
+    if (typeof value === 'string') return `${value} EUR`;
     return value === null
       ? '—'
       : new Intl.NumberFormat(undefined, {

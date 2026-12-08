@@ -7,10 +7,12 @@ import { env } from "@/config/env";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/store/auth_context";
 import type {
+  ClientAgreement,
   ClientProposalDetails,
   ClientProposalSummary,
   ProposalPdfAccess,
   ProposalResponseDecision,
+  SupplementDecision,
 } from "./types";
 
 const authHeaders = (accessToken: string) => ({
@@ -76,6 +78,57 @@ export const useRespondToProposal = () => {
       return queryClient.invalidateQueries({
         queryKey: proposalKeys.site(variables.siteId),
       });
+    },
+  });
+};
+
+type ChangeRequestAction = { siteId: string; proposalId: string } & (
+  { action: "request"; comment: string } |
+  { action: "withdraw"; requestId: string }
+);
+
+export const useProposalChangeRequest = () => {
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ChangeRequestAction): Promise<ClientProposalDetails> => {
+      const { siteId, proposalId } = input;
+      const options = { headers: authHeaders(accessToken!) };
+
+      return input.action === "request"
+        ? api.post<unknown, ClientProposalDetails>(paths.proposals.requestChanges(siteId, proposalId), { comment: input.comment }, options)
+        : api.patch<unknown, ClientProposalDetails>(paths.proposals.withdrawChanges(siteId, proposalId, input.requestId), null, options);
+    },
+    onSuccess: (proposal, { siteId, proposalId }) => {
+      queryClient.setQueryData(proposalKeys.detail(siteId, proposalId), proposal);
+      return queryClient.invalidateQueries({ queryKey: proposalKeys.site(siteId) });
+    },
+  });
+};
+
+export const useDecideSupplement = () => {
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ siteId, proposalId, supplementId, decision }: {
+      siteId: string;
+      proposalId: string;
+      supplementId: string;
+      decision: SupplementDecision;
+    }): Promise<ClientAgreement> => api.patch<unknown, ClientAgreement>(
+      paths.proposals.respondToSupplement(siteId, proposalId, supplementId), { decision },
+      { headers: authHeaders(accessToken!) },
+    ),
+    onSuccess: (agreement, { siteId, proposalId }) => {
+      queryClient.setQueryData<ClientProposalDetails>(proposalKeys.detail(siteId, proposalId),
+        (proposal) => proposal ? { ...proposal, agreement } : proposal);
+      queryClient.setQueryData<ClientProposalSummary[]>(proposalKeys.site(siteId),
+        (proposals) => proposals?.map((proposal) => proposal.id === proposalId ? {
+          ...proposal,
+          currentAgreedTotal: agreement.totals.currentAgreedTotal,
+          hasPendingSupplement: agreement.supplements.some((supplement) => supplement.status === "Pending"),
+        } : proposal));
+      return queryClient.invalidateQueries({ queryKey: proposalKeys.site(siteId) });
     },
   });
 };

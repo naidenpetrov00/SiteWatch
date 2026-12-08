@@ -190,7 +190,7 @@ public static class OfferFinalizationReadiness
         {
             reasons.Add("Only draft offers can be finalized.");
         }
-        if (offer.Activities.Count == 0)
+        if (!offer.HasActivity)
         {
             reasons.Add("Select at least one activity before finalizing.");
         }
@@ -215,6 +215,10 @@ public static class OfferFinalizationReadiness
         if (commercial.CombinedTotalFailed)
         {
             reasons.Add("The combined Offer EUR total exceeds the supported range.");
+        }
+        if (commercial.ManualItemTotalFailed)
+        {
+            reasons.Add("A manual item has invalid pricing or the Offer exceeds the supported EUR range.");
         }
         foreach (var product in missingRequired)
         {
@@ -277,7 +281,7 @@ public static class OfferFinalizationReadiness
             offer.Id,
             offer.Status.ToString(),
             RetailerPriceObservation.EuroCurrencyCode,
-            offer.Activities.Count,
+            offer.Activities.Count + offer.ManualItems.Count(item => item.Kind == OfferManualItemKind.Activity),
             offer.Activities.Sum(activity => activity.Sections.Count),
             offer.Activities.Sum(activity =>
                 activity.Sections.Count(section => section.PricingMode.HasValue)),

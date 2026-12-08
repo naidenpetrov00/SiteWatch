@@ -136,4 +136,28 @@ public sealed class OfferActivitySection : BaseEntity
         _productRequirements.Add(requirement);
         return requirement;
     }
+
+    internal OfferActivitySection CopyTo(OfferActivity activity, Offer offer, IReadOnlyDictionary<Guid, int> productOrder)
+    {
+        var copy = new OfferActivitySection
+        {
+            Id = Guid.NewGuid(),
+            OfferActivityId = activity.Id,
+            OfferActivity = activity,
+            SourceSectionId = SourceSectionId,
+            Name = Name,
+            BasisQuantity = BasisQuantity,
+            MeasurementUnit = MeasurementUnit,
+            RequestedMeasurement = RequestedMeasurement,
+            PricingMode = PricingMode,
+            PriceAmount = PriceAmount,
+            SortOrder = SortOrder
+        };
+
+        foreach (var requirement in _productRequirements)
+        {
+            copy._productRequirements.Add(requirement.CopyTo(copy, offer, productOrder));
+        }
+        return copy;
+    }
 }

@@ -136,6 +136,51 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             "The activity could not be added because the Offer or catalog changed.",
             cancellationToken);
 
+    public Task<OfferManualItemDto> AddManualItemAsync(
+        AddOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var input = request.Item;
+                var item = offer.AddManualItem(
+                    input.GetKind(), input.Name!, input.Quantity, input.Unit!, input.UnitPrice!.Value);
+                dbContext.OfferManualItems.Add(item);
+                SetAuditValues(offer, isNew: false);
+                return OfferManualItemDto.From(item);
+            },
+            "The manual item could not be added because the Offer changed.",
+            cancellationToken);
+
+    public Task UpdateManualItemAsync(
+        UpdateOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var item = FindManualItem(offer, request.ItemId);
+                var input = request.Item;
+                offer.UpdateManualItem(
+                    item, input.GetKind(), input.Name!, input.Quantity, input.Unit!, input.UnitPrice!.Value);
+                SetAuditValues(offer, isNew: false);
+            },
+            "The manual item could not be updated because the Offer changed.",
+            cancellationToken);
+
+    public Task RemoveManualItemAsync(
+        RemoveOfferManualItemCommand request, CancellationToken cancellationToken) =>
+        ExecuteMutationAsync(
+            async () =>
+            {
+                var offer = await LoadManualItemsForMutationAsync(request.SiteId, request.OfferId, cancellationToken);
+                var item = FindManualItem(offer, request.ItemId);
+                offer.RemoveManualItem(item);
+                dbContext.OfferManualItems.Remove(item);
+                SetAuditValues(offer, isNew: false);
+            },
+            "The manual item could not be removed because the Offer changed.",
+            cancellationToken);
+
     public Task RemoveActivityAsync(
         Guid siteId,
         Guid offerId,
@@ -387,6 +432,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             async () =>
             {
                 var offer = await GetTrackedOfferAsync(siteId, offerId, cancellationToken);
+                EnsureOrdinaryOffer(offer);
                 if (offer.Archive())
                 {
                     SetAuditValues(offer, isNew: false);
@@ -420,6 +466,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
                     offerId,
                     tracked: true,
                     cancellationToken: cancellationToken);
+                EnsureOrdinaryOffer(offer);
                 var readiness = await EvaluateReadinessAsync(offer, cancellationToken);
                 if (!readiness.CanFinalize)
                 {
@@ -444,6 +491,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
         var offer = await dbContext.Offers
             .AsNoTrackingWithIdentityResolution()
             .Include(item => item.Site)
+            .Include(item => item.ManualItems)
             .Include(item => item.Activities)
             .ThenInclude(activity => activity.Sections)
             .ThenInclude(section => section.ProductRequirements)
@@ -584,7 +632,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
 
         var result = await dbContext.Offers
             .AsNoTracking()
-            .Where(offer => offer.SiteId == request.SiteId)
+            .Where(offer => offer.SiteId == request.SiteId && offer.RevisionProposalId == null)
             .ToPagedResultAsync<Offer, Offer, SiteOffersQuery>(
                 request,
                 SiteOffersQuery.Table,
@@ -597,13 +645,23 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             result.TotalCount);
     }
 
-    private async Task<Offer> LoadFinalizationOfferAsync(
+    private static void EnsureOrdinaryOffer(Offer offer)
+    {
+        if (offer.RevisionProposalId.HasValue)
+        {
+            throw new OfferConflictException("Manage this Offer from its Proposal revision draft.");
+        }
+    }
+
+    internal async Task<Offer> LoadFinalizationOfferAsync(
         Guid siteId,
         Guid offerId,
         bool tracked,
         CancellationToken cancellationToken)
     {
         var query = dbContext.Offers
+            .Include(offer => offer.Site)
+            .Include(offer => offer.RetailerComparisons)
             .Include(offer => offer.Activities)
             .ThenInclude(activity => activity.Sections)
             .ThenInclude(section => section.ProductRequirements)
@@ -611,6 +669,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             .ThenInclude(line => line.PriceSelection)
             .Include(offer => offer.ProductLines)
             .ThenInclude(line => line.OfferProductRequirement)
+            .Include(offer => offer.ManualItems)
             .AsSplitQuery();
         var offer = await (tracked
                 ? query
@@ -621,7 +680,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
         return offer ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
     }
 
-    private async Task<OfferFinalizationReadinessDto> EvaluateReadinessAsync(
+    internal async Task<OfferFinalizationReadinessDto> EvaluateReadinessAsync(
         Offer offer,
         CancellationToken cancellationToken)
     {
@@ -683,6 +742,21 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
 
         return offer ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
     }
+
+    private async Task<Offer> LoadManualItemsForMutationAsync(
+        Guid siteId, Guid offerId, CancellationToken cancellationToken)
+    {
+        var offer = await dbContext.Offers
+            .Include(item => item.ManualItems)
+            .SingleOrDefaultAsync(item => item.Id == offerId && item.SiteId == siteId, cancellationToken)
+            ?? throw new NotFoundException(nameof(Offer), offerId.ToString());
+        EnsureDraft(offer);
+        return offer;
+    }
+
+    private static OfferManualItem FindManualItem(Offer offer, Guid itemId) =>
+        offer.ManualItems.SingleOrDefault(item => item.Id == itemId)
+            ?? throw new NotFoundException(nameof(OfferManualItem), itemId.ToString());
 
     private async Task<Offer> GetTrackedOfferGraphAsync(
         Guid siteId,

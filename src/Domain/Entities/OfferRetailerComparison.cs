@@ -31,5 +31,14 @@ public sealed class OfferRetailerComparison : BaseEntity
             RetailerBaseWebsiteUrl = retailer.BaseWebsiteUrl
         };
     }
-}
 
+    internal OfferRetailerComparison CopyTo(Offer offer) => new()
+    {
+        Id = Guid.NewGuid(),
+        OfferId = offer.Id,
+        Offer = offer,
+        RetailerId = RetailerId,
+        RetailerDisplayName = RetailerDisplayName,
+        RetailerBaseWebsiteUrl = RetailerBaseWebsiteUrl
+    };
+}

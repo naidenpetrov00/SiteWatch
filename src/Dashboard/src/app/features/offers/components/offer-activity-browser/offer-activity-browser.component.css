@@ -20,7 +20,12 @@
 
 .offer-activity-browser__heading {
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 1rem;
+}
+
+.offer-activity-browser__tree-actions {
+  flex-wrap: wrap;
 }
 
 .offer-activity-browser__heading h2,

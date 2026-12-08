@@ -65,4 +65,27 @@ public sealed class OfferProductPriceSelection : BaseEntity
             SelectedBy = selectedBy
         };
     }
+
+    internal OfferProductPriceSelection CopyTo(OfferProductLine line) => new()
+    {
+        Id = Guid.NewGuid(),
+        OfferProductLineId = line.Id,
+        OfferProductLine = line,
+        RetailerId = RetailerId,
+        RetailerListingId = RetailerListingId,
+        RetailerPriceObservationId = RetailerPriceObservationId,
+        RetailerDisplayName = RetailerDisplayName,
+        ProductUrl = ProductUrl,
+        RetailerProductCode = RetailerProductCode,
+        Amount = Amount,
+        CurrencyCode = CurrencyCode,
+        Basis = Basis,
+        ObservedAt = ObservedAt,
+        RecordedAt = RecordedAt,
+        Source = Source,
+        SourceReference = SourceReference,
+        RecordedBy = RecordedBy,
+        SelectedAt = SelectedAt,
+        SelectedBy = SelectedBy
+    };
 }

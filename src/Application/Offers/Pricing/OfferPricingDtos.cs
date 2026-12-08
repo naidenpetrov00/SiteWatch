@@ -13,7 +13,11 @@ public sealed record OfferPricingMatrixDto(
     decimal? OptionalTotal,
     OfferCommercialTotalsDto CommercialTotals,
     IReadOnlyList<OfferPricingRetailerDto> Retailers,
-    IReadOnlyList<OfferPricingProductRowDto> Products);
+    IReadOnlyList<OfferPricingProductRowDto> Products)
+{
+    public string? ExactRequiredTotal => ExactCommercialTotalsDto.FormatAmount(RequiredTotal);
+    public string? ExactOptionalTotal => ExactCommercialTotalsDto.FormatAmount(OptionalTotal);
+}
 
 /// <summary>Represents a retailer selected for comparison by an Offer.</summary>
 public sealed record OfferPricingRetailerDto(
@@ -77,7 +81,12 @@ public sealed record OfferRetailerPriceCellDto(
     RetailerPriceObservationDto? LatestObservation,
     decimal? ComparableRequiredTotal,
     decimal? ComparableOptionalTotal,
-    bool IsCheapest);
+    bool IsCheapest)
+{
+    public string? ExactLatestAmount => ExactCommercialTotalsDto.FormatAmount(LatestObservation?.Amount);
+    public string? ExactComparableRequiredTotal => ExactCommercialTotalsDto.FormatAmount(ComparableRequiredTotal);
+    public string? ExactComparableOptionalTotal => ExactCommercialTotalsDto.FormatAmount(ComparableOptionalTotal);
+}
 
 
 /// <summary>Represents an Offer-owned snapshot of an explicitly selected price.</summary>
@@ -98,4 +107,7 @@ public sealed record OfferSelectedPriceDto(
     string RecordedBy,
     DateTimeOffset SelectedAt,
     string SelectedBy,
-    bool HasNewerObservation);
+    bool HasNewerObservation)
+{
+    public string? ExactAmount => ExactCommercialTotalsDto.FormatAmount(Amount);
+}

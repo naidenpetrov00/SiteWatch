@@ -4,6 +4,10 @@ namespace Application.SeedWork.Interfaces;
 
 public interface IOfferPricingService
 {
+    Task<DraftPricingReview> ReviewDraftPricesAsync(
+        Guid siteId, Guid offerId, DraftPricingReviewRequest request, CancellationToken cancellationToken);
+    Task ApplyDraftPricesAsync(
+        Guid siteId, Guid offerId, ApplyDraftPricingRequest request, CancellationToken cancellationToken);
     Task<OfferPricingMatrixDto> GetMatrixAsync(
         Guid siteId,
         Guid offerId,

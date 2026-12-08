@@ -8,7 +8,7 @@ import {
 } from '../../models/offer.models';
 
 export type PriceCellForm = FormGroup<{
-  amount: FormControl<number | null>;
+  amount: FormControl<string>;
   basis: FormControl<OfferPriceBasis>;
   productUrl: FormControl<string>;
   retailerProductCode: FormControl<string>;

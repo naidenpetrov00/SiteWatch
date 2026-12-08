@@ -18,6 +18,7 @@ export interface OfferSummary {
 }
 
 export interface OfferDetails extends OfferSummary {
+  revisionProposalId?: string | null;
   siteNumberId: number;
   siteName: string;
   siteAddress: string;
@@ -27,6 +28,27 @@ export interface OfferDetails extends OfferSummary {
   finalizedAt: string | null;
   finalizedBy: string | null;
   activities: readonly OfferActivity[];
+  manualItems?: readonly OfferManualItem[];
+}
+
+export type OfferManualItemKind = 'activity' | 'product';
+
+export interface OfferManualItem {
+  id: string;
+  kind: OfferManualItemKind;
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface OfferManualItemInput {
+  kind: OfferManualItemKind;
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
 }
 
 export type OfferActivityMeasurementUnit = 'piece' | 'cm' | 'm' | 'm2' | 'm3';
@@ -224,6 +246,7 @@ export interface OfferSelectedPrice {
   productUrl: string | null;
   retailerProductCode: string | null;
   amount: number;
+  exactAmount?: string | null;
   currencyCode: 'EUR';
   basis: OfferPriceBasis;
   observedAt: string;
@@ -252,8 +275,11 @@ export interface OfferRetailerPriceCell {
   productUrl: string | null;
   retailerProductCode: string | null;
   latestObservation: OfferPriceObservation | null;
+  exactLatestAmount?: string | null;
   comparableRequiredTotal: number | null;
   comparableOptionalTotal: number | null;
+  exactComparableRequiredTotal?: string | null;
+  exactComparableOptionalTotal?: string | null;
   isCheapest: boolean;
 }
 
@@ -308,6 +334,8 @@ export interface OfferPricingMatrix {
   optionalPricingComplete: boolean;
   requiredTotal: number | null;
   optionalTotal: number | null;
+  exactRequiredTotal?: string | null;
+  exactOptionalTotal?: string | null;
   commercialTotals: OfferCommercialTotals;
   retailers: readonly OfferPricingRetailer[];
   products: readonly OfferPricingProductRow[];
@@ -325,6 +353,19 @@ export interface OfferCommercialTotals {
   productDiscountAmount: number | null;
   productTotalAfterDiscount: number | null;
   combinedOfferTotal: number | null;
+  exactTotals?: ExactCommercialTotals | null;
+}
+
+export interface ExactCommercialTotals {
+  activitySubtotalBeforeDiscount: string | null;
+  activityDiscountPercentage: string;
+  activityDiscountAmount: string | null;
+  activityTotalAfterDiscount: string | null;
+  productSubtotalBeforeDiscount: string | null;
+  productDiscountPercentage: string;
+  productDiscountAmount: string | null;
+  productTotalAfterDiscount: string | null;
+  total: string | null;
 }
 
 export interface UpdateOfferDiscountsRequest {
@@ -398,7 +439,7 @@ export interface RecordManualOfferPriceRequest {
   offerProductLineId: string;
   productId: string;
   retailerId: string;
-  amount: number;
+  amount: number | string;
   basis: OfferPriceBasis;
   productUrl: string | null;
   retailerProductCode: string | null;

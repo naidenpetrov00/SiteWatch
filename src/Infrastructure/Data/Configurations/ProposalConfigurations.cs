@@ -26,7 +26,7 @@ public sealed class ProposalConfiguration : IEntityTypeConfiguration<Proposal>
                     "[UnpricedOptionalItemCount] >= 0");
                 table.HasCheckConstraint(
                     "CK_Proposals_ResponseMetadata",
-                    "(([Status] IN (N'Draft', N'Issued') "
+                    "(([Status] IN (N'Draft', N'Issued', N'Discarded') "
                     + "AND [RespondedAt] IS NULL "
                     + "AND [RespondedByUserId] IS NULL "
                     + "AND [ResponseComment] IS NULL) "
@@ -75,11 +75,13 @@ public sealed class ProposalConfiguration : IEntityTypeConfiguration<Proposal>
         builder.Property(proposal => proposal.RowVersion).IsRowVersion();
         builder.Ignore(proposal => proposal.ExcludesUnpricedOptionalItems);
 
-        builder.HasIndex(proposal => new { proposal.SourceOfferId, proposal.RevisionNumber })
-            .IsUnique();
+        builder.HasIndex(proposal => proposal.SourceOfferId);
+        builder.HasIndex(proposal => proposal.SourceOfferId, "IX_Proposals_InitialOffer")
+            .IsUnique().HasFilter("[RevisionNumber] = 1");
         builder.HasIndex(proposal => new { proposal.NumberId, proposal.RevisionNumber })
-            .IsUnique();
-        builder.HasIndex(proposal => proposal.SourceOfferId)
+            .IsUnique()
+            .HasFilter("[Status] <> N'Discarded'");
+        builder.HasIndex(proposal => proposal.NumberId)
             .IsUnique()
             .HasFilter("[Status] = N'Draft'");
         builder.HasIndex(proposal => new { proposal.SiteId, proposal.NumberId });
@@ -89,6 +91,13 @@ public sealed class ProposalConfiguration : IEntityTypeConfiguration<Proposal>
             proposal.RecipientUserId,
             proposal.IssuedAt
         });
+
+        builder.Property(proposal => proposal.ChangeSummary).HasMaxLength(Proposal.MaxChangeSummaryLength);
+        builder.Property(proposal => proposal.DiscardReason).HasMaxLength(40);
+        builder.HasOne<Proposal>().WithMany().HasForeignKey(proposal => proposal.PreviousProposalId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ProposalChangeRequest>().WithMany().HasForeignKey(proposal => proposal.ChangeRequestId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(proposal => proposal.Site)
             .WithMany()
@@ -229,5 +238,26 @@ public sealed class ProposalDocumentConfiguration
         builder.Property(document => document.Sha256).HasMaxLength(64).IsRequired();
         builder.HasIndex(document => document.ProposalId).IsUnique();
         builder.HasIndex(document => document.BlobName).IsUnique();
+    }
+}
+
+public sealed class ProposalChangeRequestConfiguration : IEntityTypeConfiguration<ProposalChangeRequest>
+{
+    public void Configure(EntityTypeBuilder<ProposalChangeRequest> builder)
+    {
+        builder.ToTable("ProposalChangeRequests");
+        builder.Property(request => request.AuthorUserId).HasMaxLength(450);
+        builder.Property(request => request.AuthorDisplayName).HasMaxLength(450);
+        builder.Property(request => request.ClosedByUserId).HasMaxLength(450);
+        builder.Property(request => request.Comment).HasMaxLength(Proposal.MaxResponseCommentLength);
+        builder.Property(request => request.Clarification).HasMaxLength(Proposal.MaxResponseCommentLength);
+        builder.Property(request => request.Status).HasConversion<string>().HasMaxLength(32);
+        builder.HasIndex(request => request.ProposalId, "IX_ProposalChangeRequests_Open")
+            .IsUnique().HasFilter("[Status] = N'Open'");
+        builder.HasIndex(request => new { request.ProposalId, request.RequestedAt });
+        builder.HasOne<Proposal>().WithMany().HasForeignKey(request => request.ProposalId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Proposal>().WithMany().HasForeignKey(request => request.IssuedRevisionId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -13,6 +13,7 @@ using Application.Offers;
 using Application.Proposals;
 using Application.Assets;
 using Application.Insurance;
+using Application.WorkPlans;
 using Ardalis.GuardClauses;
 using Application.SeedWork.Exceptions;
 using FluentValidation;
@@ -41,6 +42,32 @@ internal sealed class ExceptionMiddleware(
                 title = status == StatusCodes.Status413PayloadTooLarge ? "The PDF exceeds 100 MiB." : "Invalid request.",
                 instance = context.Request.Path.Value,
             }));
+        }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Offers.ManualItemRequestMetadata>() is not null)
+        {
+            await Results.Problem(
+                statusCode: ex.StatusCode,
+                title: "Invalid manual item request",
+                detail: "Supply a valid manual item with a quantity and a unit price in EUR.",
+                instance: context.Request.Path.Value).ExecuteAsync(context);
+        }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Supplements.ValidationMetadata>() is not null)
+        {
+            await Results.Problem(
+                statusCode: ex.StatusCode,
+                title: "Invalid supplement request",
+                instance: context.Request.Path.Value).ExecuteAsync(context);
+        }
+        catch (ValidationException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Supplements.ValidationMetadata>() is not null)
+        {
+            var errors = ex.Errors.GroupBy(error => error.PropertyName)
+                .ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage).ToArray());
+            await Results.ValidationProblem(errors,
+                detail: string.Join(" ", ex.Errors.Select(error => error.ErrorMessage)))
+                .ExecuteAsync(context);
         }
         catch (ValidationException ex)
         {
@@ -264,6 +291,14 @@ internal sealed class ExceptionMiddleware(
                 detail = ex.Message,
                 instance = context.Request.Path.Value,
             }));
+        }
+        catch (WorkPlanConflictException ex)
+        {
+            await Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Work Plan conflict",
+                detail: ex.Message,
+                instance: context.Request.Path.Value).ExecuteAsync(context);
         }
         catch (InsuranceConflictException ex)
         {

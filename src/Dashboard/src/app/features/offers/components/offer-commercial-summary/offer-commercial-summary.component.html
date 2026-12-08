@@ -28,6 +28,7 @@
     </p>
   } @else if (matrix(); as currentMatrix) {
     @let totals = currentMatrix.commercialTotals;
+    @let exact = totals.exactTotals;
 
     @if (!totals.activityPricingComplete || !totals.productPricingComplete) {
       <div class="offer-commercial__incomplete" role="status">
@@ -90,11 +91,11 @@
       <dl class="offer-commercial__discounts">
         <div>
           <dt>Activity discount</dt>
-          <dd>{{ totals.activityDiscountPercentage }}%</dd>
+          <dd>{{ exact?.activityDiscountPercentage ?? totals.activityDiscountPercentage }}%</dd>
         </div>
         <div>
           <dt>Product discount</dt>
-          <dd>{{ totals.productDiscountPercentage }}%</dd>
+          <dd>{{ exact?.productDiscountPercentage ?? totals.productDiscountPercentage }}%</dd>
         </div>
       </dl>
     }
@@ -102,31 +103,31 @@
     <dl class="offer-commercial__totals">
       <div>
         <dt>Activity subtotal before discount</dt>
-        <dd>{{ formatCurrency(totals.activitySubtotalBeforeDiscount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.activitySubtotalBeforeDiscount : totals.activitySubtotalBeforeDiscount) }}</dd>
       </div>
       <div>
         <dt>Activity discount amount</dt>
-        <dd>{{ formatCurrency(totals.activityDiscountAmount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.activityDiscountAmount : totals.activityDiscountAmount) }}</dd>
       </div>
       <div>
         <dt>Activity total after discount</dt>
-        <dd>{{ formatCurrency(totals.activityTotalAfterDiscount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.activityTotalAfterDiscount : totals.activityTotalAfterDiscount) }}</dd>
       </div>
       <div>
         <dt>Product subtotal before discount</dt>
-        <dd>{{ formatCurrency(totals.productSubtotalBeforeDiscount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.productSubtotalBeforeDiscount : totals.productSubtotalBeforeDiscount) }}</dd>
       </div>
       <div>
         <dt>Product discount amount</dt>
-        <dd>{{ formatCurrency(totals.productDiscountAmount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.productDiscountAmount : totals.productDiscountAmount) }}</dd>
       </div>
       <div>
         <dt>Product total after discount</dt>
-        <dd>{{ formatCurrency(totals.productTotalAfterDiscount) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.productTotalAfterDiscount : totals.productTotalAfterDiscount) }}</dd>
       </div>
       <div class="offer-commercial__combined">
         <dt>Combined Offer total</dt>
-        <dd>{{ formatCurrency(totals.combinedOfferTotal) }}</dd>
+        <dd>{{ formatCurrency(exact ? exact.total : totals.combinedOfferTotal) }}</dd>
       </div>
     </dl>
   }

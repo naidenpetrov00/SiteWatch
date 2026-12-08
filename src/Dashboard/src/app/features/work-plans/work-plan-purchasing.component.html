@@ -1,0 +1,328 @@
+<section aria-label="Purchasing">
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+  @if (busy()) { <p role="status">Updating purchasing…</p> }
+
+  @if (coveredNeeds().length) {
+    <h3>Purchase Coverage</h3>
+    <ul>
+      @for (material of coveredNeeds(); track material.id) {
+        <li>{{ material.name }}
+          @if (material.pendingRemoval) { · Pending removal }
+          @if (material.requiresUnitReview) {
+            · Check purchase units before planning more
+          } @else {
+            · {{ material.requiredQuantity | number: '1.0-8' }} {{ material.comparableUnit }} required
+            · {{ material.committedQuantity | number: '1.0-8' }} {{ material.comparableUnit }} ordered or delivered
+            · {{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining
+            @if (material.surplusQuantity > 0) { · {{ material.surplusQuantity | number: '1.0-8' }} {{ material.comparableUnit }} surplus }
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (remaining().length) {
+    <fieldset [disabled]="busy()">
+      <legend>Prepare purchases</legend>
+      <div class="controls">
+        <label>Method
+          <select [ngModel]="method()" (ngModelChange)="changeMethod($event)">
+            @for (method of methods; track method.value) {
+              <option [value]="method.value">{{ method.label }}</option>
+            }
+          </select>
+        </label>
+        <button mat-stroked-button type="button" (click)="compare()">
+          {{ comparison() ? 'Update Comparison' : 'Compare Suppliers' }}
+        </button>
+      </div>
+      <details class="quote">
+        <summary>Add a supplier quote</summary>
+        <div class="controls">
+          <label>Material
+            <select [ngModel]="quoteMaterialId()" (ngModelChange)="selectQuoteMaterial($event)">
+              <option value="">Select a material</option>
+              @for (material of remaining(); track material.id) {
+                <option [value]="material.id">{{ material.name }} · {{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining{{ material.pendingRemoval ? ' · Pending removal' : '' }}</option>
+              }
+            </select>
+          </label>
+          <label>Find supplier <input [ngModel]="quoteSearch()" (ngModelChange)="quoteSearch.set($event)" (keyup.enter)="searchRetailers()" /></label>
+          <button mat-stroked-button type="button" [disabled]="!quoteSearch().trim()" (click)="searchRetailers()">Search</button>
+          @if (quoteRetailers().length) {
+            <label>Supplier
+              <select [ngModel]="quoteRetailerId()" (ngModelChange)="selectQuoteRetailer($event)">
+                <option value="">Select a supplier</option>
+                @for (retailer of quoteRetailers(); track retailer.id) {
+                  <option [value]="retailer.id">{{ retailer.displayName }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (quoteUnits().length) {
+            <label>Selling unit
+              <select [ngModel]="quoteUnitCode()" (ngModelChange)="selectQuoteUnit($event)">
+                @for (unit of quoteUnits(); track unit) { <option [value]="unit">{{ unit }}</option> }
+              </select>
+            </label>
+            @if (!quoteMaterial()?.productId || quoteUnitCode() === 'm') {
+              <label><input type="checkbox" [ngModel]="quoteWhole()" (ngModelChange)="setQuoteWhole($event)" /> Whole selling units only</label>
+            }
+            @if (quoteMaterial()?.productId && quoteUnitCode() === 'package') {
+              <label>Quantity per package ({{ quoteMaterial()?.packageUnit ?? 'piece' }})
+                <input type="number" min="0" step="any" [ngModel]="quotePackageSize()" (ngModelChange)="setQuotePackageSize($event)" />
+              </label>
+            }
+            <label>Unit price (EUR) <input type="text" inputmode="decimal" [ngModel]="quotePrice()" (ngModelChange)="quotePrice.set($event)" /></label>
+            <label>Verified stock
+              @if (quoteMaterial()?.productId && quoteUnitCode() === 'package') {
+                (packages)
+              }
+              <input type="number" min="0" step="any" [ngModel]="quoteQuantity()" (ngModelChange)="quoteQuantity.set($event)" /></label>
+            <button mat-stroked-button type="button" (click)="addQuote()">Add Quote</button>
+          }
+        </div>
+      </details>
+
+      @if (comparison(); as preview) {
+        @if (method() === 'CheapestCompleteList' && !preview.completeRetailerId) {
+          <h3>No Verified Complete List</h3>
+          @if (preview.indicativeRetailerId) {
+            <p>An indicative complete list is shown. Verify its remaining quantities to use it.</p>
+          }
+          @if (preview.coverage.length) {
+            <ul>
+              @for (supplier of preview.coverage; track supplier.retailerId) {
+                <li>
+                  {{ supplier.retailerName }}
+                  @if (supplier.missingPrice.length) { <small>Missing price · {{ coverageNames(supplier.missingPrice) }}</small> }
+                  @if (supplier.unconfirmedAvailability.length) { <small>Availability Unconfirmed · {{ coverageNames(supplier.unconfirmedAvailability) }}</small> }
+                  @if (supplier.insufficientAvailability.length) { <small>Insufficient availability · {{ coverageNames(supplier.insufficientAvailability) }}</small> }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p>No supplier prices cover the remaining materials.</p>
+          }
+          <div class="controls">
+            <button mat-stroked-button type="button" (click)="changeMethod('Manual')">Switch to Manual</button>
+            <button mat-stroked-button type="button" (click)="changeMethod('LowestPricePerMaterial')">Switch to Lowest Price per Material</button>
+          </div>
+        }
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Material</th><th>Current allocation</th><th>Proposed allocation</th><th>Change to review</th></tr></thead>
+            <tbody>
+              @for (row of preview.rows; track row.materialId) {
+                <tr>
+                  <th scope="row">
+                    {{ materialName(row.materialId) }}
+                    @if (materials().get(row.materialId); as material) {
+                      <small>{{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining</small>
+                      @if (material.pendingRemoval) { <small>Pending removal</small> }
+                    }
+                  </th>
+                  <td>
+                    @if (row.current; as current) {
+                      {{ current.retailerName }} · {{ current.quantity | number: '1.0-8' }} {{ current.unit }}
+                      <small>{{ money(current.materialCost) }} · {{ current.status }}</small>
+                    } @else { Unallocated }
+                  </td>
+                  <td>
+                    @if (row.proposed; as proposed) {
+                      <small>{{ proposed.agreedQuantity | number: '1.0-8' }} {{ proposed.agreedUnit }} remaining</small>
+                      {{ proposed.retailerName }} · {{ proposed.quantity | number: '1.0-8' }} {{ unitLabel(proposed.unit) }}
+                      <small>{{ money(proposed.materialCost) }} · {{ proposed.availability }}</small>
+                    } @else if (row.options.length) {
+                      Select or verify a supplier option.
+                    } @else {
+                      Supplier quote needed.
+                    }
+                    @if (row.options.length) {
+                      <details>
+                        <summary>Supplier options</summary>
+                        <div class="options">
+                          @for (option of row.options; track key(option)) {
+                            <div class="option">
+                              <strong>{{ option.retailerName }}</strong> · {{ option.availability }}
+                              <small>{{ option.agreedQuantity | number: '1.0-8' }} {{ option.agreedUnit }} remaining</small>
+                              <small>{{ option.quantity | number: '1.0-8' }} {{ unitLabel(option.unit) }} × {{ money(option.unitPrice) }} = {{ money(option.materialCost) }}</small>
+                              <div class="controls">
+                                <label>
+                                  Verified stock ({{ unitLabel(option.unit) }})
+                                  <input type="number" min="0" step="any" [ngModel]="verified(option)" (ngModelChange)="verify(option, $event)" />
+                                </label>
+                                @if (option.availability !== 'Insufficient Availability') {
+                                  <button mat-stroked-button type="button" [disabled]="isChosen(option)" (click)="choose(option)">
+                                    {{ isChosen(option) ? 'Selected' : 'Select Supplier' }}
+                                  </button>
+                                } @else {
+                                  <span>Short by {{ option.quantity - (option.verifiedQuantity ?? 0) | number: '1.0-8' }} {{ unitLabel(option.unit) }}</span>
+                                }
+                              </div>
+                            </div>
+                          }
+                          @if (choices().has(row.materialId) && method() !== 'Manual') {
+                            <button mat-stroked-button type="button" (click)="useRecommendation(row.materialId)">Use Recommendation</button>
+                          }
+                        </div>
+                      </details>
+                    }
+                  </td>
+                  <td>
+                    @if (row.proposed?.availability === 'Available') {
+                      <label><input type="checkbox" [ngModel]="applyIds().has(row.materialId)" (ngModelChange)="check(row.materialId, 'apply', $event)" /> Apply allocation</label>
+                    }
+                    @if (row.current && method() !== 'CheapestCompleteList') {
+                      <label><input type="checkbox" [ngModel]="removeIds().has(row.materialId)" (ngModelChange)="check(row.materialId, 'remove', $event)" /> Remove planned allocation</label>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="controls">
+          @for (supplier of selectedRetailers(); track supplier.id) {
+            <label>Delivery for {{ supplier.name }} (EUR)
+              <input type="text" inputmode="decimal" placeholder="Unknown" [ngModel]="deliveryAmount(supplier.id)" (ngModelChange)="setDelivery(supplier.id, $event)" />
+            </label>
+          }
+        </div>
+        <div class="controls">
+          <button mat-stroked-button type="button" (click)="reviewAllReady(preview)">Select All Ready Rows</button>
+          <button mat-flat-button type="button" [disabled]="!applyIds().size && !removeIds().size" (click)="reviewChanges()">Review Selected Changes</button>
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Material</th><th>Agreed Quantity</th></tr></thead>
+            <tbody>
+              @for (row of remaining(); track row.id) {
+                <tr><th scope="row">{{ row.name }}</th><td>{{ row.quantity | number: '1.0-8' }} {{ row.unit }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </fieldset>
+  } @else {
+    <p>{{ materials().size ? 'All materials have been ordered or delivered.' : 'This proposal has no materials to purchase.' }}</p>
+  }
+
+  @if (reviewed(); as review) {
+    <h3>Review Selected Changes</h3>
+    @if (!review.result.canConfirm) {
+      <p role="alert">Verify the selected quantities and coverage, then review the changes again.</p>
+    }
+    <ul>
+      @for (row of review.result.rows; track row.materialId) {
+        @if (row.action === 'Remove' && row.current; as current) {
+          <li>Remove {{ materialName(row.materialId) }} from {{ current.retailerName }}.</li>
+        } @else if (row.action === 'Apply' && row.proposed; as proposed) {
+          <li>
+            {{ materialName(row.materialId) }} ·
+            @if (row.current; as current) {
+              {{ current.retailerName }} ({{ current.quantity | number: '1.0-8' }} {{ current.unit }}, {{ money(current.materialCost) }}) →
+            }
+            {{ proposed.retailerName }} ({{ proposed.quantity | number: '1.0-8' }} {{ unitLabel(proposed.unit) }}, {{ money(proposed.materialCost) }})
+            @if (proposed.availability !== 'Available') { · {{ proposed.availability }} }
+          </li>
+        }
+      }
+    </ul>
+    <div class="projections">
+      <article>
+        <h4>Before</h4>
+        <ng-container *ngTemplateOutlet="totals; context: { $implicit: review.result.beforeTotals }" />
+        <ng-container *ngTemplateOutlet="projection; context: { $implicit: review.result.before }" />
+      </article>
+      <article>
+        <h4>After</h4>
+        <ng-container *ngTemplateOutlet="totals; context: { $implicit: review.result.afterTotals }" />
+        <ng-container *ngTemplateOutlet="projection; context: { $implicit: review.result.after }" />
+      </article>
+    </div>
+    <div class="controls">
+      <button mat-flat-button type="button" [disabled]="busy() || !review.result.canConfirm || review.request.version !== plan().version" (click)="confirm()">Confirm Selected Changes</button>
+    </div>
+  }
+
+  @if (plan().purchaseTotals; as totals) {
+    <p>Upcoming delivery {{ money(totals.knownUpcomingDelivery) }} known
+      @if (totals.unknownUpcomingDeliveryCount) { · {{ totals.unknownUpcomingDeliveryCount }} Unknown }
+    </p>
+  }
+  @if (plan().lists?.length) {
+    <h3>Purchase Lists</h3>
+    <p>Upcoming orders · {{ upcomingOrders() }}</p>
+    @for (list of plan().lists; track list.id) {
+      <article class="purchase-list">
+        <h4>{{ list.retailerName }}</h4>
+        <p>{{ list.createdAt | date: 'medium' }} · Delivery {{ list.deliveryCost === null ? 'Unknown' : money(list.deliveryCost) }}</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Material</th><th>Purchase Quantity</th><th>Material Cost</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              @for (row of list.rows; track row.id) {
+                <tr>
+                  <th scope="row">{{ materialName(row.materialId) }}</th>
+                  <td>
+                    {{ row.quantity | number: '1.0-8' }} {{ row.unit }}
+                    @if (row.packageSize !== null) { <small>{{ row.packageSize | number: '1.0-8' }} {{ row.packageUnit }} per package</small> }
+                  </td>
+                  <td>{{ money(row.materialCost) }}</td>
+                  <td>{{ row.status }}
+                    @if (row.orderedAt) { <small>Ordered {{ row.orderedAt | date: 'medium' }}</small> }
+                    @if (row.deliveredAt) { <small>Delivered {{ row.deliveredAt | date: 'medium' }}</small> }
+                    @if (row.pendingRemoval) { <small>Pending removal</small> }
+                    @for (id of row.affectedBySupplementIds; track id) {
+                      <small><a [href]="'#supplement-' + id">Affected by Supplement</a></small>
+                    }
+                  </td>
+                  <td>
+                    @if (row.status === 'Planned') {
+                      <button mat-stroked-button type="button" [disabled]="busy()" (click)="advance(row, 'Ordered')">Mark Ordered</button>
+                    } @else if (row.status === 'Ordered') {
+                      <button mat-stroked-button type="button" [disabled]="busy()" (click)="advance(row, 'Delivered')">Mark Delivered</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    }
+  }
+</section>
+
+<ng-template #totals let-value>
+  <p>Materials {{ money(value.materialCost) }} · Delivery {{ money(value.knownDelivery) }} known
+    @if (value.unknownDeliveryCount) { · {{ value.unknownDeliveryCount }} Unknown (total incomplete) }
+    · Upcoming orders {{ value.upcomingOrders }}
+  </p>
+  <p>Upcoming delivery {{ money(value.knownUpcomingDelivery) }} known
+    @if (value.unknownUpcomingDeliveryCount) { · {{ value.unknownUpcomingDeliveryCount }} Unknown }
+  </p>
+</ng-template>
+<ng-template #projection let-lists>
+  @for (list of lists; track list.retailerId + list.id) {
+    <div class="purchase-list">
+      <strong>{{ list.retailerName }}</strong> · {{ list.hasPlacedOrder ? 'Started list' : 'Upcoming list' }}
+      @if (list.hasPlacedOrder) { · {{ list.createdAt | date: 'short' }} }
+      @if (list.hasPlacedOrder && hasPlannedRows(list)) { · Planned rows remain }
+      <small>Delivery {{ list.deliveryCost === null ? 'Unknown' : money(list.deliveryCost) }}</small>
+      <ul>
+        @for (row of list.rows; track row.id) {
+          <li>{{ materialName(row.materialId) }} · {{ row.quantity | number: '1.0-8' }} {{ row.unit }} · {{ money(row.materialCost) }} · {{ row.status }}</li>
+        }
+      </ul>
+    </div>
+  } @empty {
+    <p>No confirmed purchase lists.</p>
+  }
+</ng-template>

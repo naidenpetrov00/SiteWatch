@@ -43,6 +43,7 @@ export class DashboardShellComponent {
   private readonly router = inject(Router);
   private readonly identityAuthService = inject(IdentityAuthService);
   readonly insuranceOnly = inject(AuthSessionService).isInsuranceOnly;
+  readonly isWorker = inject(AuthSessionService).isWorker;
 
   async logOut(): Promise<void> {
     const signIn = this.insuranceOnly() ? '/insurance/sign-in' : '/sign-in';

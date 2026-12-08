@@ -1,3 +1,7 @@
+using System.Text.Json.Serialization;
+using Application.WorkPlans;
+using Application.Offers;
+using Application.Offers.Pricing;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
 
@@ -27,9 +31,15 @@ public sealed record ProposalSummaryDto(
     bool CanRespond,
     int? SupersededByRevisionNumber)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactTotal { get; init; }
+
+    public bool HasOpenChangeRequest { get; init; }
+
     public static ProposalSummaryDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber = null) => new(
+        int? supersededByRevisionNumber = null,
+        bool hasManualItems = false) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -51,7 +61,10 @@ public sealed record ProposalSummaryDto(
         proposal.UnpricedOptionalItemCount,
         proposal.Status == ProposalStatus.Issued
             && !supersededByRevisionNumber.HasValue,
-        supersededByRevisionNumber);
+        supersededByRevisionNumber)
+        {
+            ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
+        };
 }
 
 /// <summary>Represents a complete immutable commercial Proposal snapshot.</summary>
@@ -65,7 +78,7 @@ public sealed record ProposalDetailsDto(
     string SiteAddress,
     Guid SourceOfferId,
     int SourceOfferNumberId,
-    DateTimeOffset SourceOfferFinalizedAt,
+    DateTimeOffset? SourceOfferFinalizedAt,
     string RecipientUserId,
     string RecipientDisplayName,
     string RecipientEmail,
@@ -99,6 +112,28 @@ public sealed record ProposalDetailsDto(
     IReadOnlyList<ProposalActivityDto> Activities,
     IReadOnlyList<ProposalProductLineDto> Products)
 {
+    public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExactCommercialTotalsDto? ExactTotals => ManualItems.Count > 0
+        ? ExactCommercialTotalsDto.From(
+            ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
+            ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
+            ProductDiscountAmount, ProductTotalAfterDiscount, Total)
+        : null;
+
+    public Guid? BaseProposalId { get; init; }
+    public int? BaseRevisionNumber { get; init; }
+    public Guid? WorkingOfferId { get; init; }
+    public Guid? HistoryOfferId { get; init; }
+    public Guid? ActiveRevisionDraftId { get; init; }
+    public bool CanStartRevision { get; init; }
+    public string? ChangeSummary { get; init; }
+    public string? DiscardReason { get; init; }
+    public ProposalChangeRequestDto? OpenChangeRequest { get; init; }
+    public ProposalChangeRequestDto? LinkedChangeRequest { get; init; }
+    public IReadOnlyList<ProposalChangeRequestDto> ChangeRequests { get; init; } = [];
+
     public static ProposalDetailsDto From(
         Proposal proposal,
         int? supersededByRevisionNumber = null) => new(
@@ -197,7 +232,11 @@ public sealed record ProposalDetailsDto(
                 line.OptionalTotal,
                 line.IsOptionalPriceExcluded,
                 line.SortOrder))
-            .ToList());
+            .ToList())
+        {
+            ManualItems = proposal.ManualItems.OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
+                .Select(OfferManualItemDto.From).ToList()
+        };
 }
 
 /// <summary>Represents one client-visible Proposal revision.</summary>
@@ -218,9 +257,21 @@ public sealed record ClientProposalSummaryDto(
     bool CanRespond,
     int? SupersededByRevisionNumber)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactTotal { get; init; }
+
+    public bool HasOpenChangeRequest { get; init; }
+    public bool HasPendingSupplement { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CurrentAgreedTotal { get; init; }
+
     public static ClientProposalSummaryDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber) => new(
+        int? supersededByRevisionNumber,
+        bool hasManualItems,
+        bool hasOpenRequest,
+        DateOnly today) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -234,9 +285,12 @@ public sealed record ClientProposalSummaryDto(
         proposal.CurrencyCode,
         proposal.SiteName,
         proposal.ExcludesUnpricedOptionalItems,
-        proposal.Status == ProposalStatus.Issued
-            && !supersededByRevisionNumber.HasValue,
-        supersededByRevisionNumber);
+        ProposalActions.CanAccept(proposal, supersededByRevisionNumber, hasOpenRequest, today),
+        supersededByRevisionNumber)
+        {
+            HasOpenChangeRequest = hasOpenRequest,
+            ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
+        };
 }
 
 /// <summary>Represents an immutable Proposal snapshot visible to its recipient.</summary>
@@ -275,10 +329,28 @@ public sealed record ClientProposalDetailsDto(
     IReadOnlyList<ProposalActivityDto> Activities,
     IReadOnlyList<ProposalProductLineDto> Products)
 {
+    public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExactCommercialTotalsDto? ExactTotals { get; init; }
+
+    public bool CanAccept => CanRespond;
+    public bool CanReject => Status == nameof(ProposalStatus.Issued) && !SupersededByRevisionNumber.HasValue;
+    public bool CanRequestChanges => CanReject && !OpenChangeRequestId.HasValue;
+    public bool CanWithdrawRequest => CanReject && OpenChangeRequestId.HasValue;
+    public Guid? OpenChangeRequestId { get; init; }
+    public string? ChangeSummary { get; init; }
+    public IReadOnlyList<ProposalChangeRequestDto> ChangeRequests { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClientAgreement? Agreement { get; init; }
+
     public static ClientProposalDetailsDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber)
+        int? supersededByRevisionNumber,
+        IReadOnlyList<ProposalChangeRequest> requests,
+        DateOnly today)
     {
+        var openRequest = requests.SingleOrDefault(request => request.Status == ProposalChangeRequestStatus.Open);
         var details = ProposalDetailsDto.From(
             proposal,
             supersededByRevisionNumber);
@@ -292,7 +364,7 @@ public sealed record ClientProposalDetailsDto(
             details.FirstViewedAt,
             details.RespondedAt,
             details.ResponseComment,
-            details.CanRespond,
+            ProposalActions.CanAccept(proposal, supersededByRevisionNumber, openRequest is not null, today),
             details.SupersededByRevisionNumber,
             details.SiteNumberId,
             details.SiteName,
@@ -315,7 +387,14 @@ public sealed record ClientProposalDetailsDto(
             details.UnpricedOptionalItemCount,
             details.HasPdf,
             details.Activities,
-            details.Products);
+            details.Products)
+        {
+            OpenChangeRequestId = openRequest?.Id,
+            ChangeSummary = proposal.ChangeSummary,
+            ChangeRequests = requests.Select(request => ProposalChangeRequestDto.From(request, proposal.RevisionNumber)).ToList(),
+            ManualItems = details.ManualItems,
+            ExactTotals = details.ExactTotals
+        };
     }
 }
 

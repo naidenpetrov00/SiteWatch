@@ -9,5 +9,9 @@ export const dashboardAccessGuard: CanActivateChildFn = route => {
     return true;
   }
 
+  if (session.isWorker() && route.pathFromRoot.some(segment => segment.data['workerWorkPlans'] === true)) {
+    return true;
+  }
+
   return inject(Router).parseUrl('/insurance/requests');
 };

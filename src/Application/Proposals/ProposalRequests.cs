@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Application.Proposals;
 
-/// <summary>Creates the next draft Proposal revision from a finalized Offer.</summary>
+/// <summary>Creates the initial draft Proposal from a finalized Offer.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
 public sealed record CreateProposalCommand(Guid SiteId, Guid OfferId) : IRequest<Guid>;
 
@@ -16,11 +16,12 @@ public sealed record UpdateProposalMetadataCommand(
     Guid ProposalId,
     DateOnly? ValidUntil,
     string? PublicNotes,
-    string? PaymentTerms) : IRequest;
+    string? PaymentTerms,
+    string? ChangeSummary = null) : IRequest;
 
 /// <summary>Issues a draft Proposal and creates its immutable PDF.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
-public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId) : IRequest;
+public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId, string? ReviewVersion = null) : IRequest;
 
 /// <summary>Loads a Proposal snapshot for Dashboard administration.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
@@ -90,6 +91,8 @@ public sealed class UpdateProposalMetadataValidator
         RuleFor(command => command.ProposalId).NotEmpty();
         RuleFor(command => command.PublicNotes)
             .MaximumLength(Domain.Entities.Proposal.MaxPublicNotesLength);
+        RuleFor(command => command.ChangeSummary)
+            .MaximumLength(Domain.Entities.Proposal.MaxChangeSummaryLength);
         RuleFor(command => command.PaymentTerms)
             .MaximumLength(Domain.Entities.Proposal.MaxPaymentTermsLength);
     }
@@ -147,7 +150,7 @@ public sealed class ProposalRequestHandler(IProposalService proposalService) :
     public Task Handle(
         IssueProposalCommand request,
         CancellationToken cancellationToken) =>
-        proposalService.IssueAsync(request.SiteId, request.ProposalId, cancellationToken);
+        proposalService.IssueAsync(request, cancellationToken);
 
     public Task<ProposalDetailsDto> Handle(
         ProposalByIdQuery request,

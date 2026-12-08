@@ -8,7 +8,8 @@ import {
   inject,
   input,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from '@angular/core';
 import {
   AbstractControl,
@@ -19,6 +20,7 @@ import {
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
+import { parseEuroInput } from '../../../../shared/purchasing/exact-euro';
 
 import { DashboardRetailerLookup } from '../../../retailers/models/dashboard-retailer.models';
 import { DashboardRetailersService } from '../../../retailers/services/dashboard-retailers.service';
@@ -53,9 +55,11 @@ import { OfferPricingMatrixStatusComponent } from './offer-pricing-matrix-status
 import { OfferPricingMatrixSummaryComponent } from './offer-pricing-matrix-summary.component';
 import { OfferPricingMatrixTableComponent } from './offer-pricing-matrix-table.component';
 import { PriceCellForm } from './offer-pricing-matrix.types';
+import { DraftSupplierComparisonComponent } from './draft-supplier-comparison.component';
 @Component({
   selector: 'app-offer-pricing-matrix',
   imports: [
+    DraftSupplierComparisonComponent,
     OfferPricingMatrixActionsComponent,
     OfferPricingMatrixCollectionRunsComponent,
     OfferPricingMatrixStatusComponent,
@@ -81,6 +85,7 @@ export class OfferPricingMatrixComponent {
   readonly offerId = input.required<string>();
   readonly matrix = computed(() => this.offersService.pricingMatrixQuery.data());
   readonly editable = computed(() => this.matrix()?.status === 'Draft');
+  private readonly supplierComparison = viewChild(DraftSupplierComparisonComponent);
 
   readonly forms = signal<ReadonlyMap<string, PriceCellForm>>(new Map());
   readonly editingLocations = signal<ReadonlyMap<string, string>>(new Map());
@@ -101,6 +106,7 @@ export class OfferPricingMatrixComponent {
       this.offersService.recordManualPriceMutation.isPending() ||
       this.offersService.selectProductPriceMutation.isPending() ||
       this.offersService.clearProductPriceMutation.isPending() ||
+      this.supplierComparison()?.busy() === true ||
       this.offersService.startOnlinePriceCollectionMutation.isPending()
   );
 
@@ -328,7 +334,8 @@ export class OfferPricingMatrixComponent {
     cell: OfferRetailerPriceCell
   ): Promise<void> {
     const form = this.formFor(row, cell);
-    if (!this.canEditCell(cell) || form.invalid || this.isMutating()) {
+    const amount = parseEuroInput(form.controls.amount.value);
+    if (!this.canEditCell(cell) || form.invalid || this.isMutating() || !amount) {
       form.markAllAsTouched();
       return;
     }
@@ -345,7 +352,7 @@ export class OfferPricingMatrixComponent {
         offerProductLineId: row.offerProductLineId,
         productId: row.productId,
         retailerId: cell.retailerId,
-        amount: value.amount!,
+        amount,
         basis: value.basis,
         productUrl: normalizeOptional(value.productUrl),
         retailerProductCode: normalizeOptional(value.retailerProductCode)
@@ -542,10 +549,8 @@ export class OfferPricingMatrixComponent {
     editable: boolean
   ): PriceCellForm {
     const form = this.formBuilder.group({
-      amount: this.formBuilder.control<number | null>(cell.latestObservation?.amount ?? null, [
-        Validators.required,
-        Validators.min(0.01),
-        twoDecimalPlaces()
+      amount: this.formBuilder.nonNullable.control(cell.exactLatestAmount ?? cell.latestObservation?.amount.toString() ?? '', [
+        positiveEuroAmount()
       ]),
       basis: this.formBuilder.nonNullable.control<OfferPriceBasis>(
         cell.latestObservation?.basis ?? this.allowedBases(row)[0],
@@ -574,7 +579,7 @@ export class OfferPricingMatrixComponent {
     const currentBasis = cell.latestObservation?.basis;
     form.reset(
       {
-        amount: cell.latestObservation?.amount ?? null,
+        amount: cell.exactLatestAmount ?? cell.latestObservation?.amount.toString() ?? '',
         basis: currentBasis && allowed.includes(currentBasis) ? currentBasis : allowed[0],
         productUrl: cell.productUrl ?? '',
         retailerProductCode: cell.retailerProductCode ?? ''
@@ -628,13 +633,10 @@ function normalizeOptional(value: string): string | null {
   return normalized ? normalized : null;
 }
 
-function twoDecimalPlaces(): ValidatorFn {
+function positiveEuroAmount(): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
-    const value = Number(control.value);
-    if (!Number.isFinite(value)) return { decimalScale: true };
-    return Math.abs(value * 100 - Math.round(value * 100)) < 0.000001
-      ? null
-      : { decimalScale: true };
+    const amount = parseEuroInput(String(control.value ?? ''));
+    return amount && amount !== '0.00' ? null : { decimalScale: true };
   };
 }
 

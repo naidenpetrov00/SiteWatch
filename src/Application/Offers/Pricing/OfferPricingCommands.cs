@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using Domain.Entities;
@@ -31,6 +32,7 @@ public sealed record RecordManualRetailerPriceCommand : IRequest<OfferRetailerPr
     public Guid OfferId { get; set; }
     public Guid OfferProductLineId { get; set; }
     public Guid RetailerId { get; set; }
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
     public decimal Amount { get; init; }
     public string Basis { get; init; } = string.Empty;
     public string? ProductUrl { get; init; }
