@@ -33,7 +33,7 @@
         <fieldset [disabled]="busy()">
           <legend>Supplement draft</legend>
           <label>Reason
-            <textarea rows="3" maxlength="2000" [formField]="fields.reason"></textarea>
+            <textarea rows="3" [formField]="fields.reason"></textarea>
           </label>
           <div class="controls">
             <label>Net price change (EUR) <input inputmode="decimal" [formField]="fields.price" /></label>
