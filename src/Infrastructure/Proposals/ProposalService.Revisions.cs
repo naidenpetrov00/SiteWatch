@@ -6,6 +6,7 @@ using Application.Proposals;
 using Ardalis.GuardClauses;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
+using Infrastructure.WorkPlans;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -305,9 +306,19 @@ internal sealed partial class ProposalService
         dbContext.ProposalChangeRequests.AsNoTracking().Where(item => item.ProposalId == proposalId)
             .OrderByDescending(item => item.RequestedAt).ThenByDescending(item => item.Id).ToListAsync(token);
 
-    private async Task<ClientProposalDetailsDto> MapClientDetailsAsync(Proposal proposal, int? supersededBy, CancellationToken token) =>
-        ClientProposalDetailsDto.From(proposal, supersededBy,
+    private async Task<ClientProposalDetailsDto> MapClientDetailsAsync(Proposal proposal, int? supersededBy, CancellationToken token)
+    {
+        var details = ClientProposalDetailsDto.From(proposal, supersededBy,
             await LoadRequestsAsync(proposal.Id, token), ProposalActions.Today(clock.GetUtcNow()));
+        if (proposal.Status != ProposalStatus.Accepted)
+        {
+            return details;
+        }
+
+        var supplements = await dbContext.Set<ProposalSupplement>().AsNoTracking()
+            .Where(item => item.ProposalId == proposal.Id && item.SentAt.HasValue).ToListAsync(token);
+        return details with { Agreement = SupplementReadModel.Client(proposal.Total, supplements) };
+    }
 
     private static string ReviewVersion(
         Proposal draft, Proposal previous, Offer copy, ProposalChangeRequest? request, IReadOnlyList<string> warnings)

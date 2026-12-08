@@ -80,6 +80,14 @@ public sealed class WorkPlans : EndpointGroupBase
                 return TypedResults.NoContent();
             }).WithName("AdvanceWorkPlanPurchaseStatus").WithSummary("Mark a purchase row Ordered or Delivered")
             .Produces(400).Produces(404).ProducesProblem(409);
+        purchasing.MapPatch("/allocations/{allocationId:guid}/status", async (
+                Guid siteId, Guid proposalId, Guid allocationId, UpdatePurchaseStatusRequest request,
+                IWorkPlanService service, CancellationToken token) =>
+            {
+                await service.AdvanceAllocationAsync(siteId, proposalId, allocationId, request, token);
+                return TypedResults.NoContent();
+            }).WithName("AdvancePurchaseAllocationStatus").WithSummary("Mark a specific allocation Ordered or Delivered")
+            .Produces(400).Produces(404).ProducesProblem(409);
     }
 
     private static async Task<Results<Created, NoContent>> Open(

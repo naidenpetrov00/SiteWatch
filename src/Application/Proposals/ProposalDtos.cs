@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Application.WorkPlans;
 using Application.Offers;
 using Application.Offers.Pricing;
 using Domain.Entities;
@@ -260,6 +261,10 @@ public sealed record ClientProposalSummaryDto(
     public string? ExactTotal { get; init; }
 
     public bool HasOpenChangeRequest { get; init; }
+    public bool HasPendingSupplement { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CurrentAgreedTotal { get; init; }
 
     public static ClientProposalSummaryDto From(
         Proposal proposal,
@@ -336,6 +341,8 @@ public sealed record ClientProposalDetailsDto(
     public Guid? OpenChangeRequestId { get; init; }
     public string? ChangeSummary { get; init; }
     public IReadOnlyList<ProposalChangeRequestDto> ChangeRequests { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClientAgreement? Agreement { get; init; }
 
     public static ClientProposalDetailsDto From(
         Proposal proposal,

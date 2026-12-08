@@ -43,11 +43,9 @@ export class WorkPlanPurchasingComponent {
 
   readonly materials = computed(() => new Map((this.plan().materials ?? []).map(row => [row.id, row])));
   readonly upcomingOrders = computed(() => (this.plan().lists ?? []).filter(list => this.hasPlannedRows(list)).length);
-  readonly remaining = computed(() => {
-    const placed = new Set((this.plan().lists ?? []).flatMap(list => list.rows)
-      .filter(row => row.status !== 'Planned').map(row => row.materialId));
-    return [...this.materials().values()].filter(material => !placed.has(material.id));
-  });
+  readonly remaining = computed(() => [...this.materials().values()].filter(material => material.remainingQuantity > 0));
+  readonly coveredNeeds = computed(() => [...this.materials().values()]
+    .filter(material => material.committedQuantity > 0 || material.requiresUnitReview));
   readonly selectedRetailers = computed(() => {
     const retailers = new Map<string, string>();
     for (const row of this.comparison()?.rows ?? []) {
@@ -248,7 +246,7 @@ export class WorkPlanPurchasingComponent {
   advance(row: PurchaseRow, status: PurchaseStatus): Promise<void> {
     const plan = this.plan();
     return this.perform(async () => {
-      await this.service.advance(plan.summary.siteId, plan.summary.proposalId, plan.version, row.materialId, status);
+      await this.service.advance(plan.summary.siteId, plan.summary.proposalId, plan.version, row.id, status);
       await this.service.refresh();
       this.clearReview();
       this.feedback.set(`Purchase row marked ${status}.`);

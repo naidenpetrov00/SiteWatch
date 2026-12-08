@@ -8,11 +8,12 @@ import { AuthSessionService } from '../../core/auth/services/auth-session.servic
 import { getOfferError } from '../offers/utils/offer-error';
 import { WorkPlanExecutionComponent } from './work-plan-execution.component';
 import { WorkPlanPurchasingComponent } from './work-plan-purchasing.component';
+import { WorkPlanSupplementsComponent } from './work-plan-supplements.component';
 import { WorkPlansService } from './work-plans.service';
 
 @Component({
   selector: 'app-work-plan',
-  imports: [MatTabsModule, RouterLink, WorkPlanExecutionComponent, WorkPlanPurchasingComponent],
+  imports: [MatTabsModule, RouterLink, WorkPlanExecutionComponent, WorkPlanPurchasingComponent, WorkPlanSupplementsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main>
@@ -30,11 +31,17 @@ import { WorkPlansService } from './work-plans.service';
         <header>
           <h1>{{ current.summary.siteName }} Work Plan</h1>
           <p>Proposal #{{ current.summary.number }} · Revision {{ current.summary.revision }} · {{ current.summary.status }}</p>
-          @if (current.summary.agreedTotal !== null) {
+          @if (current.summary.agreement; as agreement) {
+            <p>Original agreed total {{ agreement.originalAgreedTotal }} {{ current.summary.currency }}
+              · Approved supplements {{ agreement.approvedPriceDelta }} {{ current.summary.currency }}
+              · Current agreed total {{ agreement.currentAgreedTotal }} {{ current.summary.currency }}</p>
+            <p>Total change in working days {{ agreement.workingDaysDelta }}</p>
+          } @else if (current.summary.agreedTotal !== null) {
             <p>Agreed total {{ current.summary.agreedTotal }} {{ current.summary.currency }}</p>
           }
         </header>
         @if (isAdmin() && current.materials !== null) {
+          <app-work-plan-supplements [plan]="current" />
           <mat-tab-group [preserveContent]="true">
             <mat-tab label="Execution">
               <app-work-plan-execution [plan]="current" [isAdmin]="true" />

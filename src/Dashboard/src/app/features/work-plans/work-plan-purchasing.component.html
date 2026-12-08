@@ -3,6 +3,25 @@
   @if (feedback()) { <p role="status">{{ feedback() }}</p> }
   @if (busy()) { <p role="status">Updating purchasing…</p> }
 
+  @if (coveredNeeds().length) {
+    <h3>Purchase Coverage</h3>
+    <ul>
+      @for (material of coveredNeeds(); track material.id) {
+        <li>{{ material.name }}
+          @if (material.pendingRemoval) { · Pending removal }
+          @if (material.requiresUnitReview) {
+            · Check purchase units before planning more
+          } @else {
+            · {{ material.requiredQuantity | number: '1.0-8' }} {{ material.comparableUnit }} required
+            · {{ material.committedQuantity | number: '1.0-8' }} {{ material.comparableUnit }} ordered or delivered
+            · {{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining
+            @if (material.surplusQuantity > 0) { · {{ material.surplusQuantity | number: '1.0-8' }} {{ material.comparableUnit }} surplus }
+          }
+        </li>
+      }
+    </ul>
+  }
+
   @if (remaining().length) {
     <fieldset [disabled]="busy()">
       <legend>Prepare purchases</legend>
@@ -25,7 +44,7 @@
             <select [ngModel]="quoteMaterialId()" (ngModelChange)="selectQuoteMaterial($event)">
               <option value="">Select a material</option>
               @for (material of remaining(); track material.id) {
-                <option [value]="material.id">{{ material.name }} · {{ material.quantity | number: '1.0-8' }} {{ material.unit }}</option>
+                <option [value]="material.id">{{ material.name }} · {{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining{{ material.pendingRemoval ? ' · Pending removal' : '' }}</option>
               }
             </select>
           </label>
@@ -101,7 +120,8 @@
                   <th scope="row">
                     {{ materialName(row.materialId) }}
                     @if (materials().get(row.materialId); as material) {
-                      <small>{{ material.quantity | number: '1.0-8' }} {{ material.unit }} agreed</small>
+                      <small>{{ material.remainingQuantity | number: '1.0-8' }} {{ material.comparableUnit }} remaining</small>
+                      @if (material.pendingRemoval) { <small>Pending removal</small> }
                     }
                   </th>
                   <td>
@@ -112,7 +132,7 @@
                   </td>
                   <td>
                     @if (row.proposed; as proposed) {
-                      <small>{{ proposed.agreedQuantity | number: '1.0-8' }} {{ proposed.agreedUnit }} agreed</small>
+                      <small>{{ proposed.agreedQuantity | number: '1.0-8' }} {{ proposed.agreedUnit }} remaining</small>
                       {{ proposed.retailerName }} · {{ proposed.quantity | number: '1.0-8' }} {{ unitLabel(proposed.unit) }}
                       <small>{{ money(proposed.materialCost) }} · {{ proposed.availability }}</small>
                     } @else if (row.options.length) {
@@ -127,7 +147,7 @@
                           @for (option of row.options; track key(option)) {
                             <div class="option">
                               <strong>{{ option.retailerName }}</strong> · {{ option.availability }}
-                              <small>{{ option.agreedQuantity | number: '1.0-8' }} {{ option.agreedUnit }} agreed</small>
+                              <small>{{ option.agreedQuantity | number: '1.0-8' }} {{ option.agreedUnit }} remaining</small>
                               <small>{{ option.quantity | number: '1.0-8' }} {{ unitLabel(option.unit) }} × {{ money(option.unitPrice) }} = {{ money(option.materialCost) }}</small>
                               <div class="controls">
                                 <label>
@@ -231,6 +251,11 @@
     </div>
   }
 
+  @if (plan().purchaseTotals; as totals) {
+    <p>Upcoming delivery {{ money(totals.knownUpcomingDelivery) }} known
+      @if (totals.unknownUpcomingDeliveryCount) { · {{ totals.unknownUpcomingDeliveryCount }} Unknown }
+    </p>
+  }
   @if (plan().lists?.length) {
     <h3>Purchase Lists</h3>
     <p>Upcoming orders · {{ upcomingOrders() }}</p>
@@ -242,7 +267,7 @@
           <table>
             <thead><tr><th>Material</th><th>Purchase Quantity</th><th>Material Cost</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              @for (row of list.rows; track row.materialId) {
+              @for (row of list.rows; track row.id) {
                 <tr>
                   <th scope="row">{{ materialName(row.materialId) }}</th>
                   <td>
@@ -250,7 +275,14 @@
                     @if (row.packageSize !== null) { <small>{{ row.packageSize | number: '1.0-8' }} {{ row.packageUnit }} per package</small> }
                   </td>
                   <td>{{ money(row.materialCost) }}</td>
-                  <td>{{ row.status }}</td>
+                  <td>{{ row.status }}
+                    @if (row.orderedAt) { <small>Ordered {{ row.orderedAt | date: 'medium' }}</small> }
+                    @if (row.deliveredAt) { <small>Delivered {{ row.deliveredAt | date: 'medium' }}</small> }
+                    @if (row.pendingRemoval) { <small>Pending removal</small> }
+                    @for (id of row.affectedBySupplementIds; track id) {
+                      <small><a [href]="'#supplement-' + id">Affected by Supplement</a></small>
+                    }
+                  </td>
                   <td>
                     @if (row.status === 'Planned') {
                       <button mat-stroked-button type="button" [disabled]="busy()" (click)="advance(row, 'Ordered')">Mark Ordered</button>
@@ -273,6 +305,9 @@
     @if (value.unknownDeliveryCount) { · {{ value.unknownDeliveryCount }} Unknown (total incomplete) }
     · Upcoming orders {{ value.upcomingOrders }}
   </p>
+  <p>Upcoming delivery {{ money(value.knownUpcomingDelivery) }} known
+    @if (value.unknownUpcomingDeliveryCount) { · {{ value.unknownUpcomingDeliveryCount }} Unknown }
+  </p>
 </ng-template>
 <ng-template #projection let-lists>
   @for (list of lists; track list.retailerId + list.id) {
@@ -282,7 +317,7 @@
       @if (list.hasPlacedOrder && hasPlannedRows(list)) { · Planned rows remain }
       <small>Delivery {{ list.deliveryCost === null ? 'Unknown' : money(list.deliveryCost) }}</small>
       <ul>
-        @for (row of list.rows; track row.materialId) {
+        @for (row of list.rows; track row.id) {
           <li>{{ materialName(row.materialId) }} · {{ row.quantity | number: '1.0-8' }} {{ row.unit }} · {{ money(row.materialCost) }} · {{ row.status }}</li>
         }
       </ul>

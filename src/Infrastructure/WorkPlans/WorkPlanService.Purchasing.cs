@@ -43,8 +43,8 @@ internal sealed partial class WorkPlanService
             }
 
             var lists = await Lists.Where(list => list.ProposalId == proposalId).ToListAsync(token);
-            var rows = await Lines.Where(row => row.ProposalId == proposalId)
-                .ToDictionaryAsync(row => row.MaterialId, token);
+            var allocations = await Lines.Where(row => row.ProposalId == proposalId).ToListAsync(token);
+            var rows = allocations.Where(row => row.Status == PurchaseStatus.Planned).ToDictionary(row => row.MaterialId);
             var openLists = lists.Where(list => !list.HasPlacedOrder).ToDictionary(list => list.RetailerId);
             var now = clock.GetUtcNow();
             var reviewedDelivery = preview.After.Where(list => !list.HasPlacedOrder)
@@ -54,8 +54,9 @@ internal sealed partial class WorkPlanService
             {
                 if (review.Action == "Remove")
                 {
-                    Lines.Remove(rows[review.MaterialId]);
-                    rows.Remove(review.MaterialId);
+                    var removed = rows[review.MaterialId];
+                    Lines.Remove(removed);
+                    allocations.Remove(removed);
                     continue;
                 }
 
@@ -77,7 +78,7 @@ internal sealed partial class WorkPlanService
                 if (!rows.TryGetValue(review.MaterialId, out var row))
                 {
                     row = WorkPurchaseLine.Create(proposalId, review.MaterialId);
-                    rows.Add(review.MaterialId, row);
+                    allocations.Add(row);
                     Lines.Add(row);
                 }
 
@@ -86,14 +87,20 @@ internal sealed partial class WorkPlanService
                     option.VerifiedQuantity!.Value, option.ObservationId, UserId, now);
             }
 
-            var usedLists = rows.Values.Select(row => row.ListId).ToHashSet();
+            var usedLists = allocations.Select(row => row.ListId).ToHashSet();
             Lists.RemoveRange(lists.Where(list => !list.HasPlacedOrder && !usedLists.Contains(list.Id)));
             plan.MarkChanged();
         }, token);
     }
 
-    public async Task AdvanceAsync(
-        Guid siteId, Guid proposalId, Guid materialId, UpdatePurchaseStatusRequest request, CancellationToken token)
+    public Task AdvanceAsync(Guid siteId, Guid proposalId, Guid materialId, UpdatePurchaseStatusRequest request, CancellationToken token) =>
+        AdvanceAsync(siteId, proposalId, materialId, false, request, token);
+
+    public Task AdvanceAllocationAsync(Guid siteId, Guid proposalId, Guid allocationId, UpdatePurchaseStatusRequest request, CancellationToken token) =>
+        AdvanceAsync(siteId, proposalId, allocationId, true, request, token);
+
+    private async Task AdvanceAsync(
+        Guid siteId, Guid proposalId, Guid id, bool byAllocation, UpdatePurchaseStatusRequest request, CancellationToken token)
     {
         await RequireAdminAsync();
         if (request.Status is not (nameof(PurchaseStatus.Ordered) or nameof(PurchaseStatus.Delivered)))
@@ -103,8 +110,14 @@ internal sealed partial class WorkPlanService
 
         await UpdateAsync(siteId, proposalId, request.Version, async plan =>
         {
-            var row = await Lines.FindAsync([proposalId, materialId], token)
-                ?? throw new NotFoundException(nameof(WorkPurchaseLine), materialId.ToString());
+            var matches = await Lines.Where(row => row.ProposalId == proposalId
+                && (byAllocation ? row.Id == id : row.MaterialId == id)).Take(2).ToListAsync(token);
+            if (matches.Count > 1)
+            {
+                throw new WorkPlanConflictException("Select the specific purchase allocation before updating its status.");
+            }
+
+            var row = matches.SingleOrDefault() ?? throw new NotFoundException(nameof(WorkPurchaseLine), id.ToString());
             var next = Enum.Parse<PurchaseStatus>(request.Status);
             if (next == row.Status)
             {
@@ -144,9 +157,11 @@ internal sealed partial class WorkPlanService
             throw Changed();
         }
 
-        var current = before.SelectMany(list => list.Rows).ToDictionary(row => row.MaterialId);
-        var remaining = Materials(plan.Proposal).Where(material =>
-            !current.TryGetValue(material.Id, out var row) || row.Status == nameof(PurchaseStatus.Planned)).ToList();
+        var current = before.SelectMany(list => list.Rows).Where(row => row.Status == nameof(PurchaseStatus.Planned))
+            .ToDictionary(row => row.MaterialId);
+        var scope = SupplementReadModel.Scope(plan.Proposal, await ReadSupplementsAsync(plan.ProposalId, token));
+        var remaining = WithPurchaseCoverage(scope.Materials(), before)
+            .Where(material => material.RemainingQuantity > 0).ToList();
         var remainingIds = remaining.Select(material => material.Id).ToHashSet();
         if (request.ApplyMaterialIds.Concat(request.RemoveMaterialIds).Concat(request.Choices.Select(choice => choice.MaterialId))
             .Concat(request.Evidence.Select(evidence => evidence.MaterialId)).Any(id => !remainingIds.Contains(id))
@@ -194,8 +209,11 @@ internal sealed partial class WorkPlanService
             var existing = current.GetValueOrDefault(material.Id);
             if (existing is { ObservationId: null } && retailerById.TryGetValue(existing.RetailerId, out var existingRetailer))
             {
-                Add(existingRetailer, new PurchaseUnit(existing.Unit, existing.PackageSize, existing.PackageUnit, existing.WholeUnits),
-                    existing.Quantity, existing.UnitPrice, null);
+                var existingUnit = new PurchaseUnit(existing.Unit, existing.PackageSize, existing.PackageUnit, existing.WholeUnits);
+                if (QuoteQuantity(material, existingUnit) is { } quantity)
+                {
+                    Add(existingRetailer, existingUnit, quantity, existing.UnitPrice, null);
+                }
             }
 
             foreach (var item in observationsByProduct[material.ProductId ?? Guid.Empty].Where(item =>
@@ -205,7 +223,8 @@ internal sealed partial class WorkPlanService
                 if (item.Latest is { CurrencyCode: "EUR" } price
                     && PurchaseComparison.CatalogUnit(material.PackageSize, material.PackageUnit, price.Basis.ToCode()) is { } unit)
                 {
-                    Add(retailerById[item.RetailerId], unit.Unit, material.Quantity * unit.Multiplier, price.Amount, price.Id);
+                    var quantity = material.RemainingQuantity / (unit.Unit.PackageSize ?? 1m);
+                    Add(retailerById[item.RetailerId], unit.Unit, quantity, price.Amount, price.Id);
                 }
             }
 
@@ -233,9 +252,8 @@ internal sealed partial class WorkPlanService
                         && existing.WholeUnits == unit.Whole ? existing.VerifiedQuantity : (decimal?)null;
                 var availability = !verified.HasValue ? PurchaseComparison.Unconfirmed
                     : verified.Value >= amounts.Quantity ? PurchaseComparison.Available : PurchaseComparison.Insufficient;
-                var agreedQuantity = material.Quantity * (material.PackageSize ?? 1m);
                 options[key] = new PurchaseOption(material.Id, retailer.Id, retailer.Name, unit, observationId,
-                    amounts.Quantity, agreedQuantity, material.PackageUnit ?? material.Unit, price, amounts.Cost,
+                    amounts.Quantity, material.RemainingQuantity, material.ComparableUnit, price, amounts.Cost,
                     verified, availability);
             }
         }
@@ -248,7 +266,7 @@ internal sealed partial class WorkPlanService
         if (material.ProductId is null)
         {
             return unit.Code == material.Unit && unit.PackageSize is null && unit.PackageUnit is null
-                ? material.Quantity : null;
+                ? material.RemainingQuantity : null;
         }
 
         if (unit.Code == "package" && unit.Whole && unit.PackageSize is { } size
@@ -262,7 +280,7 @@ internal sealed partial class WorkPlanService
 
             try
             {
-                return material.Quantity * (material.PackageSize ?? 1m) / size;
+                return material.RemainingQuantity / size;
             }
             catch (OverflowException)
             {
@@ -273,25 +291,72 @@ internal sealed partial class WorkPlanService
         if (PurchaseComparison.CatalogUnit(material.PackageSize, material.PackageUnit, unit.Code) is { } catalog
             && catalog.Unit == unit)
         {
-            return material.Quantity * catalog.Multiplier;
+            return material.RemainingQuantity / (unit.PackageSize ?? 1m);
         }
 
         return unit.Code == "m" && material.PackageUnit == "m" && material.PackageSize.HasValue
-            && unit.PackageSize is null && unit.PackageUnit is null ? material.Quantity * material.PackageSize.Value : null;
+            && unit.PackageSize is null && unit.PackageUnit is null ? material.RemainingQuantity : null;
     }
 
-    private async Task<IReadOnlyList<PurchaseList>> ReadListsAsync(Guid proposalId, CancellationToken token)
+    private static IReadOnlyList<WorkMaterial> WithPurchaseCoverage(
+        IReadOnlyList<WorkMaterial> materials, IReadOnlyList<PurchaseList> lists, IReadOnlySet<Guid>? pendingMaterials = null)
+    {
+        var committed = lists.SelectMany(list => list.Rows).Where(row => row.Status != nameof(PurchaseStatus.Planned))
+            .ToLookup(row => row.MaterialId);
+        return materials.Select(material =>
+        {
+            var pendingRemoval = pendingMaterials?.Contains(material.Id) == true;
+            try
+            {
+                var quantities = committed[material.Id].Select(row => ComparablePurchaseQuantity(material, row)).ToList();
+                return material with
+                {
+                    RequiredQuantity = material.Quantity * (material.PackageSize ?? 1m),
+                    CommittedQuantity = quantities.Sum(quantity => quantity ?? 0m),
+                    RequiresUnitReview = quantities.Any(quantity => !quantity.HasValue),
+                    PendingRemoval = pendingRemoval
+                };
+            }
+            catch (OverflowException)
+            {
+                return material with { RequiresUnitReview = true, PendingRemoval = pendingRemoval };
+            }
+        }).ToList();
+    }
+
+    private static decimal? ComparablePurchaseQuantity(WorkMaterial material, PurchaseRow row)
+    {
+        if (row.PackageSize is { } size)
+        {
+            var basis = material.PackageUnit ?? ProductPackageUnit.Piece.ToCode();
+            return row.Unit == "package" && material.ProductId.HasValue && row.PackageUnit == basis
+                ? row.Quantity * size : null;
+        }
+
+        return row.Unit == material.ComparableUnit
+            || (row.Unit == "item" && material.PackageUnit == ProductPackageUnit.Piece.ToCode()) ? row.Quantity : null;
+    }
+
+    private async Task<IReadOnlyList<PurchaseList>> ReadListsAsync(Guid proposalId, CancellationToken token,
+        WorkPlanScope? scope = null, IReadOnlySet<Guid>? pendingMaterials = null)
     {
         var lists = await Lists.AsNoTracking().Where(list => list.ProposalId == proposalId)
             .OrderBy(list => list.CreatedAt).ThenBy(list => list.Id).ToListAsync(token);
         var rows = await Lines.AsNoTracking().Where(row => row.ProposalId == proposalId)
-            .OrderBy(row => row.MaterialId).ToListAsync(token);
+            .OrderBy(row => row.MaterialId).ThenBy(row => row.Id).ToListAsync(token);
         var byList = rows.ToLookup(row => row.ListId);
         return lists.Select(list => new PurchaseList(list.Id, list.RetailerId, list.RetailerName, list.DeliveryCost,
             list.CreatedAt, list.HasPlacedOrder, byList[list.Id].Select(row => new PurchaseRow(
                 row.MaterialId, row.ListId, list.RetailerId, list.RetailerName, row.Unit, row.PackageSize,
                 row.PackageUnit, row.WholeUnits, row.Quantity, row.UnitPrice, row.MaterialCost, row.VerifiedQuantity,
-                row.ObservationId, row.Status.ToString(), row.OrderedAt, row.DeliveredAt)).ToList())).ToList();
+                row.ObservationId, row.Status.ToString(), row.OrderedAt, row.DeliveredAt)
+            {
+                Id = row.Id,
+                VerifiedAt = row.VerifiedAt,
+                VerifiedBy = row.VerifiedBy,
+                AffectedBySupplementIds = scope?.MaterialChanges(row.MaterialId) ?? [],
+                PendingRemoval = pendingMaterials?.Contains(row.MaterialId) == true
+            }).ToList())).ToList();
     }
 
     private static void ValidateReview(PurchasePreviewRequest request)

@@ -12,7 +12,8 @@ public static partial class PurchaseComparison
         IReadOnlyList<WorkMaterial> remaining, IReadOnlyList<PurchaseOption> options,
         IReadOnlyList<PurchaseSupplier> retailers)
     {
-        var current = before.SelectMany(list => list.Rows).ToDictionary(row => row.MaterialId);
+        var current = before.SelectMany(list => list.Rows).Where(row => row.Status == nameof(PurchaseStatus.Planned))
+            .ToDictionary(row => row.MaterialId);
         var names = retailers.ToDictionary(retailer => retailer.Id, retailer => retailer.SortName);
         var byMaterial = options.OrderBy(option => option.MaterialCost)
             .ThenBy(option => names[option.RetailerId], StringComparer.Ordinal)
@@ -65,7 +66,7 @@ public static partial class PurchaseComparison
                 || (applying.Count == remaining.Count && applying.Select(row => row.Proposed!.RetailerId).Distinct().Count() == 1));
         var after = Project(before, rows, request.Delivery);
         var preview = new PurchasePreview(string.Empty, canConfirm, completeRetailer, indicativeRetailer,
-            coverage, rows, before, after, Totals(before), Totals(after));
+            coverage, rows, before, after, Summarize(before), Summarize(after));
         return preview with { PreviewToken = Fingerprint(new { request, preview }) };
 
         Guid? RankComplete(IEnumerable<PurchaseCoverage> candidates, bool indicative)
@@ -94,7 +95,12 @@ public static partial class PurchaseComparison
         var reviewed = review.Where(row => row.Action == "Remove" || row.Action == "Apply"
             && row.Proposed?.Availability == Available).ToList();
         var changed = reviewed.Select(row => row.MaterialId).ToHashSet();
-        var after = before.Select(list => list with { Rows = list.Rows.Where(row => !changed.Contains(row.MaterialId)).ToList() }).ToList();
+        var planned = before.SelectMany(list => list.Rows).Where(row => row.Status == nameof(PurchaseStatus.Planned))
+            .ToDictionary(row => row.MaterialId);
+        var after = before.Select(list => list with
+        {
+            Rows = list.Rows.Where(row => row.Status != nameof(PurchaseStatus.Planned) || !changed.Contains(row.MaterialId)).ToList()
+        }).ToList();
         var delivery = costs.ToDictionary(item => (item.RetailerId, item.ListId));
         foreach (var group in reviewed.Where(row => row.Action == "Apply").Select(row => row.Proposed!).GroupBy(option => option.RetailerId))
         {
@@ -109,7 +115,10 @@ public static partial class PurchaseComparison
                     option.MaterialId, list.Id, option.RetailerId, option.RetailerName, option.Unit.Code,
                     option.Unit.PackageSize, option.Unit.PackageUnit, option.Unit.Whole, option.Quantity,
                     option.UnitPrice, option.MaterialCost, option.VerifiedQuantity!.Value, option.ObservationId,
-                    nameof(PurchaseStatus.Planned), null, null))).ToList()
+                    nameof(PurchaseStatus.Planned), null, null)
+                {
+                    Id = planned.GetValueOrDefault(option.MaterialId)?.Id ?? option.MaterialId
+                })).ToList()
             };
             if (index >= 0)
             {
@@ -124,8 +133,15 @@ public static partial class PurchaseComparison
         return after.Where(list => list.Rows.Count > 0).ToList();
     }
 
-    private static PurchaseProjection Totals(IReadOnlyList<PurchaseList> lists) =>
-        new(lists.SelectMany(list => list.Rows).Sum(row => row.MaterialCost), lists.Sum(list => list.DeliveryCost ?? 0),
+    public static PurchaseProjection Summarize(IReadOnlyList<PurchaseList> lists)
+    {
+        var upcoming = lists.Where(list => !list.HasPlacedOrder && list.Rows.Any(row => row.Status == nameof(PurchaseStatus.Planned))).ToList();
+        return new PurchaseProjection(lists.SelectMany(list => list.Rows).Sum(row => row.MaterialCost), lists.Sum(list => list.DeliveryCost ?? 0),
             lists.Count(list => !list.DeliveryCost.HasValue),
-            lists.Count(list => list.Rows.Any(row => row.Status == nameof(PurchaseStatus.Planned))));
+            lists.Count(list => list.Rows.Any(row => row.Status == nameof(PurchaseStatus.Planned))))
+        {
+            KnownUpcomingDelivery = upcoming.Sum(list => list.DeliveryCost ?? 0),
+            UnknownUpcomingDeliveryCount = upcoming.Count(list => !list.DeliveryCost.HasValue)
+        };
+    }
 }

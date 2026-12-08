@@ -1,4 +1,5 @@
 using System.Data;
+using Application.Offers.Pricing;
 using Application.Proposals;
 using Application.SeedWork.Exceptions;
 using Application.SeedWork.Interfaces;
@@ -409,6 +410,13 @@ internal sealed partial class ProposalService : IProposalService
                 HasManualItems = proposal.ManualItems.Any(),
                 HasOpenRequest = dbContext.ProposalChangeRequests.Any(request =>
                     request.ProposalId == proposal.Id && request.Status == ProposalChangeRequestStatus.Open),
+                HasPendingSupplement = proposal.Status == ProposalStatus.Accepted
+                    && dbContext.Set<ProposalSupplement>().Any(item => item.ProposalId == proposal.Id
+                        && item.Status == SupplementStatus.Pending),
+                ApprovedPriceDelta = proposal.Status == ProposalStatus.Accepted
+                    ? dbContext.Set<ProposalSupplement>().Where(item => item.ProposalId == proposal.Id
+                        && item.Status == SupplementStatus.Approved).Sum(item => item.PriceDelta)
+                    : 0m,
                 SupersededBy = dbContext.Proposals
                     .Where(candidate => candidate.SiteId == proposal.SiteId && candidate.NumberId == proposal.NumberId
                         && candidate.RevisionNumber > proposal.RevisionNumber && candidate.IssuedAt != null)
@@ -417,7 +425,13 @@ internal sealed partial class ProposalService : IProposalService
             .ToListAsync(cancellationToken);
         var today = ProposalActions.Today(clock.GetUtcNow());
         return proposals.Select(item => ClientProposalSummaryDto.From(
-            item.Proposal, item.SupersededBy, item.HasManualItems, item.HasOpenRequest, today)).ToList();
+            item.Proposal, item.SupersededBy, item.HasManualItems, item.HasOpenRequest, today) with
+        {
+            HasPendingSupplement = item.HasPendingSupplement,
+            CurrentAgreedTotal = item.Proposal.Status == ProposalStatus.Accepted
+                ? ExactCommercialTotalsDto.FormatAmount(item.Proposal.Total + item.ApprovedPriceDelta)
+                : null
+        }).ToList();
     }
 
     public Task<ClientProposalDetailsDto> GetClientByIdAsync(

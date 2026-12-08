@@ -35,7 +35,11 @@ import { WorkPlansService } from './work-plans.service';
                   {{ plan.siteName }} · Proposal #{{ plan.number }} · Revision {{ plan.revision }}
                 </a>
                 <span> · {{ plan.status }}</span>
-                @if (plan.agreedTotal !== null) {
+                @if (plan.agreement; as agreement) {
+                  <span> · Original {{ agreement.originalAgreedTotal }} {{ plan.currency }}
+                    · Approved supplements {{ agreement.approvedPriceDelta }} {{ plan.currency }}
+                    · Current {{ agreement.currentAgreedTotal }} {{ plan.currency }}</span>
+                } @else if (plan.agreedTotal !== null) {
                   <span> · {{ plan.agreedTotal }} {{ plan.currency }}</span>
                 }
               </li>

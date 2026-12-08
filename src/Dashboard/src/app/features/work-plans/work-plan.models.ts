@@ -10,6 +10,14 @@ export interface WorkPlanSummary {
   currency: string;
   status: string;
   initialized: boolean;
+  agreement: AgreementTotals | null;
+}
+
+export interface AgreementTotals {
+  originalAgreedTotal: string;
+  currentAgreedTotal: string;
+  approvedPriceDelta: string;
+  workingDaysDelta: number;
 }
 
 export interface WorkActivity {
@@ -21,6 +29,9 @@ export interface WorkActivity {
   percent: number;
   note: string | null;
   updatedAt: string | null;
+  addedBySupplementId: string | null;
+  removedBySupplementId: string | null;
+  pendingRemoval: boolean;
 }
 
 export interface WorkProgressUpdate {
@@ -40,11 +51,19 @@ export interface WorkMaterial {
   packageSize: number | null;
   packageUnit: string | null;
   unit: string;
+  requiredQuantity: number;
+  comparableUnit: string;
+  committedQuantity: number;
+  requiresUnitReview: boolean;
+  remainingQuantity: number;
+  surplusQuantity: number;
+  pendingRemoval: boolean;
 }
 
 export type PurchaseStatus = 'Planned' | 'Ordered' | 'Delivered';
 
 export interface PurchaseRow {
+  id: string;
   materialId: string;
   listId: string;
   retailerId: string;
@@ -58,6 +77,10 @@ export interface PurchaseRow {
   materialCost: string;
   verifiedQuantity: number;
   status: PurchaseStatus;
+  orderedAt: string | null;
+  deliveredAt: string | null;
+  affectedBySupplementIds: readonly string[];
+  pendingRemoval: boolean;
 }
 
 export interface PurchaseList {
@@ -79,8 +102,11 @@ export interface WorkPlanDetails {
   canStart: boolean;
   canUpdateProgress: boolean;
   activities: readonly WorkActivity[];
+  removedActivities: readonly WorkActivity[];
   materials: readonly WorkMaterial[] | null;
   lists: readonly PurchaseList[] | null;
+  supplementTargets: readonly SupplementPosition[] | null;
+  purchaseTotals: PurchaseProjection | null;
 }
 
 export interface PurchaseUnit {
@@ -150,6 +176,8 @@ interface PurchaseProjection {
   knownDelivery: string;
   unknownDeliveryCount: number;
   upcomingOrders: number;
+  knownUpcomingDelivery: string;
+  unknownUpcomingDeliveryCount: number;
 }
 
 export interface PurchasePreview {
@@ -163,4 +191,72 @@ export interface PurchasePreview {
   after: readonly PurchaseList[];
   beforeTotals: PurchaseProjection;
   afterTotals: PurchaseProjection;
+}
+
+export type SupplementAction = 'Add' | 'Remove' | 'CorrectQuantity' | 'Reference';
+export type SupplementKind = 'Activity' | 'Material';
+export type SupplementStatus = 'Draft' | 'Pending' | 'Approved' | 'Declined' | 'Withdrawn';
+
+export interface SupplementPosition {
+  id: string;
+  kind: SupplementKind;
+  name: string;
+  quantity: string;
+  unit: string;
+  section: string | null;
+  materialId: string | null;
+  productId: string | null;
+  packageSize: string | null;
+  packageUnit: string | null;
+}
+
+export interface SupplementChange {
+  action: SupplementAction;
+  before: SupplementPosition | null;
+  after: SupplementPosition | null;
+}
+
+export interface SupplementDraftRequest {
+  version: string | null;
+  reason: string;
+  priceDelta: string;
+  workingDaysDelta: number | null;
+  changes: readonly {
+    action: SupplementAction;
+    kind: SupplementKind;
+    targetId: string | null;
+    name: string | null;
+    quantity: string | null;
+    unit: string | null;
+    productId: string | null;
+  }[];
+}
+
+export interface SupplementDetails {
+  id: string;
+  status: SupplementStatus;
+  reason: string;
+  priceDelta: string;
+  workingDaysDelta: number | null;
+  changes: readonly SupplementChange[];
+  totalAtSend: string | null;
+  proposedTotal: string | null;
+  createdAt: string;
+  sentAt: string | null;
+  closedAt: string | null;
+}
+
+export interface AdminSupplement {
+  details: SupplementDetails;
+  version: string;
+  releasedPurchaseLists: readonly PurchaseList[];
+  releasedAllocationIds?: readonly string[] | null;
+}
+
+export interface SupplementReview {
+  reviewToken: string;
+  details: SupplementDetails;
+  currentTotal: string;
+  proposedTotal: string;
+  warnings: readonly string[];
 }

@@ -12,11 +12,13 @@ export type ClientProposalSummary = {
   responseComment: string | null;
   total: number;
   exactTotal?: string | null;
+  currentAgreedTotal?: string;
   currencyCode: string;
   siteName: string;
   excludesUnpricedOptionalItems: boolean;
   canRespond: boolean;
   hasOpenChangeRequest?: boolean;
+  hasPendingSupplement?: boolean;
   supersededByRevisionNumber: number | null;
 };
 
@@ -88,6 +90,46 @@ export type ProposalChangeRequest = {
   issuedRevisionId: string | null;
 };
 
+export type SupplementDecision = "Approved" | "Declined";
+
+type SupplementPosition = {
+  id: string;
+  kind: "Activity" | "Material";
+  name: string;
+  quantity: string;
+  unit: string;
+  section: string | null;
+  packageSize: string | null;
+  packageUnit: string | null;
+};
+
+export type ClientSupplement = {
+  id: string;
+  status: "Pending" | SupplementDecision | "Withdrawn";
+  reason: string;
+  priceDelta: string;
+  workingDaysDelta: number | null;
+  changes: readonly {
+    action: "Add" | "Remove" | "CorrectQuantity" | "Reference";
+    before: SupplementPosition | null;
+    after: SupplementPosition | null;
+  }[];
+  totalAtSend: string;
+  proposedTotal: string;
+  sentAt: string;
+  closedAt: string | null;
+};
+
+export type ClientAgreement = {
+  totals: {
+    originalAgreedTotal: string;
+    currentAgreedTotal: string;
+    approvedPriceDelta: string;
+    workingDaysDelta: number;
+  };
+  supplements: readonly ClientSupplement[];
+};
+
 export type ClientProposalDetails = ClientProposalSummary & {
   canAccept?: boolean;
   canReject?: boolean;
@@ -96,6 +138,7 @@ export type ClientProposalDetails = ClientProposalSummary & {
   openChangeRequestId?: string | null;
   changeSummary?: string | null;
   changeRequests?: readonly ProposalChangeRequest[];
+  agreement?: ClientAgreement;
   siteNumberId: number;
   siteAddress: string;
   recipientDisplayName: string;

@@ -32,7 +32,12 @@
       <tbody>
         @for (row of plan().activities; track row.id) {
           <tr>
-            <th scope="row">{{ row.name }}@if (row.section) { <small>{{ row.section }}</small> }</th>
+            <th scope="row">{{ row.name }}@if (row.section) { <small>{{ row.section }}</small> }
+              @if (row.pendingRemoval) { <small>Pending removal</small> }
+              @if (row.addedBySupplementId && isAdmin()) {
+                <small><a [href]="'#supplement-' + row.addedBySupplementId">Added by Supplement</a></small>
+              }
+            </th>
             <td>{{ row.quantity | number: '1.0-8' }} {{ row.unit }}</td>
             @if (plan().canUpdateProgress) {
               <td><input type="number" min="0" max="100" step="1" [disabled]="busy()" [attr.aria-label]="'Progress for ' + row.name" [ngModel]="values(row).percent" (ngModelChange)="edit(row, { percent: $event })" />%</td>
@@ -52,8 +57,26 @@
               <td>{{ row.percent }}%</td><td>{{ row.note }}</td><td></td>
             }
           </tr>
+        } @empty {
+          <tr><td colspan="5">No Active Work</td></tr>
         }
       </tbody>
     </table>
   </div>
+  @if (plan().removedActivities.length) {
+    <details>
+      <summary>Removed Activities</summary>
+      <ul>
+        @for (row of plan().removedActivities; track row.id) {
+          <li>{{ row.name }}{{ row.section ? ' · ' + row.section : '' }} · {{ row.percent }}%
+            @if (row.note) { · {{ row.note }} }
+            @if (row.updatedAt) { · {{ row.updatedAt | date: 'medium' }} }
+            @if (isAdmin()) {
+              · <a [href]="'#supplement-' + row.removedBySupplementId">Removed by Supplement</a>
+            } @else { · Removed by Supplement }
+          </li>
+        }
+      </ul>
+    </details>
+  }
 </section>

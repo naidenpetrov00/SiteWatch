@@ -6,7 +6,7 @@ namespace Infrastructure.Data.Configurations;
 
 internal sealed class WorkPlanConfiguration : IEntityTypeConfiguration<WorkPlan>,
     IEntityTypeConfiguration<WorkPlanProgress>, IEntityTypeConfiguration<WorkPurchaseList>,
-    IEntityTypeConfiguration<WorkPurchaseLine>
+    IEntityTypeConfiguration<WorkPurchaseLine>, IEntityTypeConfiguration<ProposalSupplement>
 {
     public void Configure(EntityTypeBuilder<WorkPlan> builder)
     {
@@ -44,7 +44,11 @@ internal sealed class WorkPlanConfiguration : IEntityTypeConfiguration<WorkPlan>
     public void Configure(EntityTypeBuilder<WorkPurchaseLine> builder)
     {
         builder.ToTable("WorkPurchaseLines");
-        builder.HasKey(row => new { row.ProposalId, row.MaterialId });
+        builder.HasKey(row => row.Id);
+        builder.Property(row => row.Id).HasDefaultValueSql("NEWID()");
+        builder.HasIndex(row => new { row.ProposalId, row.MaterialId });
+        builder.HasIndex(row => new { row.ProposalId, row.MaterialId, row.Status })
+            .IsUnique().HasFilter("[Status] = 'Planned'");
         builder.HasOne<WorkPurchaseList>().WithMany()
             .HasForeignKey(row => new { row.ProposalId, row.ListId })
             .HasPrincipalKey(list => new { list.ProposalId, list.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -57,5 +61,26 @@ internal sealed class WorkPlanConfiguration : IEntityTypeConfiguration<WorkPlan>
         builder.Property(row => row.UnitPrice).HasPrecision(18, 2);
         builder.Property(row => row.MaterialCost).HasPrecision(18, 2);
         builder.Property(row => row.VerifiedBy).HasMaxLength(450);
+    }
+
+    public void Configure(EntityTypeBuilder<ProposalSupplement> builder)
+    {
+        builder.ToTable("ProposalSupplements");
+        builder.HasKey(item => item.Id);
+        builder.HasOne<WorkPlan>().WithMany().HasForeignKey(item => item.ProposalId);
+        builder.HasIndex(item => new { item.ProposalId, item.Status })
+            .IsUnique().HasFilter("[Status] IN ('Draft', 'Pending')");
+        builder.HasIndex(item => new { item.ProposalId, item.ApprovalNumber })
+            .IsUnique().HasFilter("[ApprovalNumber] IS NOT NULL");
+        builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        builder.Property(item => item.Reason).HasMaxLength(2000);
+        builder.Property(item => item.PriceDelta).HasPrecision(18, 2);
+        builder.Property(item => item.TotalAtSend).HasPrecision(18, 2);
+        builder.Property(item => item.ProposedTotal).HasPrecision(18, 2);
+        builder.Property(item => item.CreatedBy).HasMaxLength(450);
+        builder.Property(item => item.UpdatedBy).HasMaxLength(450);
+        builder.Property(item => item.SentBy).HasMaxLength(450);
+        builder.Property(item => item.ClosedBy).HasMaxLength(450);
+        builder.Property(item => item.Version).IsConcurrencyToken();
     }
 }

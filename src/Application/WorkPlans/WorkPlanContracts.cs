@@ -5,31 +5,55 @@ namespace Application.WorkPlans;
 /// <summary>Identifies one accepted Proposal and its execution status.</summary>
 public sealed record WorkPlanSummary(
     Guid SiteId, string SiteName, Guid ProposalId, int Number, int Revision,
-    string? AgreedTotal, string Currency, string Status, bool Initialized);
+    string? AgreedTotal, string Currency, string Status, bool Initialized)
+{
+    public AgreementTotals? Agreement { get; init; }
+}
 
 /// <summary>Reports measured work and the progress recorded against it.</summary>
 public sealed record WorkActivity(
     Guid Id, string Name, string? Section, decimal Quantity, string Unit,
-    int Percent, string? Note, DateTimeOffset? UpdatedAt);
+    int Percent, string? Note, DateTimeOffset? UpdatedAt)
+{
+    public Guid? AddedBySupplementId { get; init; }
+    public Guid? RemovedBySupplementId { get; init; }
+    public bool PendingRemoval { get; init; }
+}
 
 /// <summary>Lists the snapshot lines contributing to a purchase requirement.</summary>
 public sealed record WorkMaterial(
     Guid Id, IReadOnlyList<Guid> SourceIds, Guid? ProductId, string Name,
-    decimal Quantity, decimal? PackageSize, string? PackageUnit, string Unit);
+    decimal Quantity, decimal? PackageSize, string? PackageUnit, string Unit)
+{
+    public decimal RequiredQuantity { get; init; }
+    public string ComparableUnit => PackageUnit ?? Unit;
+    public decimal CommittedQuantity { get; init; }
+    public bool RequiresUnitReview { get; init; }
+    public bool PendingRemoval { get; init; }
+    public decimal RemainingQuantity => RequiresUnitReview ? 0m : Math.Max(0m, RequiredQuantity - CommittedQuantity);
+    public decimal SurplusQuantity => Math.Max(0m, CommittedQuantity - RequiredQuantity);
+}
 
 /// <summary>Represents one allocation in a persisted purchase list.</summary>
 public sealed record PurchaseRow(
     Guid MaterialId, Guid ListId, Guid RetailerId, string RetailerName, string Unit,
     decimal? PackageSize, string? PackageUnit, bool WholeUnits, decimal Quantity,
-    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal UnitPrice,
-    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal MaterialCost,
+    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)] decimal UnitPrice,
+    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)] decimal MaterialCost,
     decimal VerifiedQuantity, Guid? ObservationId,
-    string Status, DateTimeOffset? OrderedAt, DateTimeOffset? DeliveredAt);
+    string Status, DateTimeOffset? OrderedAt, DateTimeOffset? DeliveredAt)
+{
+    public Guid Id { get; init; }
+    public DateTimeOffset? VerifiedAt { get; init; }
+    public string? VerifiedBy { get; init; }
+    public IReadOnlyList<Guid> AffectedBySupplementIds { get; init; } = [];
+    public bool PendingRemoval { get; init; }
+}
 
 /// <summary>Represents a supplier list and its own delivery cost.</summary>
 public sealed record PurchaseList(
     Guid Id, Guid RetailerId, string RetailerName,
-    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal? DeliveryCost,
+    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)] decimal? DeliveryCost,
     DateTimeOffset CreatedAt, bool HasPlacedOrder, IReadOnlyList<PurchaseRow> Rows);
 
 /// <summary>Reports the role-appropriate Work Plan view.</summary>
@@ -37,7 +61,12 @@ public sealed record WorkPlanDetails(
     WorkPlanSummary Summary, Guid Version, string? AssigneeId, string? AssigneeName,
     DateTimeOffset? StartedAt, string? StartedBy, bool CanStart, bool CanUpdateProgress,
     IReadOnlyList<WorkActivity> Activities, IReadOnlyList<WorkMaterial>? Materials,
-    IReadOnlyList<PurchaseList>? Lists);
+    IReadOnlyList<PurchaseList>? Lists)
+{
+    public IReadOnlyList<WorkActivity> RemovedActivities { get; init; } = [];
+    public IReadOnlyList<SupplementPosition>? SupplementTargets { get; init; }
+    public PurchaseProjection? PurchaseTotals { get; init; }
+}
 
 /// <summary>Provides the scope and stable identity of a supplier selling unit.</summary>
 public sealed record PurchaseUnit(string Code, decimal? PackageSize, string? PackageUnit, bool Whole);
@@ -87,7 +116,12 @@ public sealed record PurchaseCoverage(
 public sealed record PurchaseProjection(
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal MaterialCost,
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal KnownDelivery,
-    int UnknownDeliveryCount, int UpcomingOrders);
+    int UnknownDeliveryCount, int UpcomingOrders)
+{
+    [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
+    public decimal KnownUpcomingDelivery { get; init; }
+    public int UnknownUpcomingDeliveryCount { get; init; }
+}
 
 /// <summary>Shows the proposed allocation, coverage and exact changes before confirmation.</summary>
 public sealed record PurchasePreview(
@@ -120,6 +154,7 @@ public interface IWorkPlanService
     Task<PurchasePreview> PreviewAsync(Guid siteId, Guid proposalId, PurchasePreviewRequest request, CancellationToken token);
     Task ConfirmAsync(Guid siteId, Guid proposalId, ConfirmPurchaseRequest request, CancellationToken token);
     Task AdvanceAsync(Guid siteId, Guid proposalId, Guid materialId, UpdatePurchaseStatusRequest request, CancellationToken token);
+    Task AdvanceAllocationAsync(Guid siteId, Guid proposalId, Guid allocationId, UpdatePurchaseStatusRequest request, CancellationToken token);
 }
 
 public sealed class WorkPlanConflictException(string message, Exception? inner = null) : Exception(message, inner);

@@ -123,6 +123,7 @@ public sealed class WorkPurchaseLine
     {
     }
 
+    public Guid Id { get; private set; }
     public Guid ProposalId { get; private set; }
     public Guid MaterialId { get; private set; }
     public Guid ListId { get; private set; }
@@ -142,7 +143,7 @@ public sealed class WorkPurchaseLine
     public DateTimeOffset? DeliveredAt { get; private set; }
 
     public static WorkPurchaseLine Create(Guid proposalId, Guid materialId) =>
-        new() { ProposalId = proposalId, MaterialId = materialId };
+        new() { Id = Guid.NewGuid(), ProposalId = proposalId, MaterialId = materialId };
 
     public void Plan(
         Guid listId, string unit, decimal? packageSize, string? packageUnit, bool wholeUnits,

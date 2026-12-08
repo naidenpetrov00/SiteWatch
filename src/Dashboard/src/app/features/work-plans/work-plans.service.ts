@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { buildApiUrl } from '../../core/api/api-url';
 import {
+  AdminSupplement, SupplementDraftRequest, SupplementReview,
   PurchasePreview,
   PurchasePreviewRequest,
   PurchaseStatus,
@@ -57,8 +58,35 @@ export class WorkPlansService {
     return firstValueFrom(this.http.put<void>(`${this.url(siteId, proposalId)}/purchasing/confirmation`, { review, previewToken }));
   }
 
-  advance(siteId: string, proposalId: string, version: string, materialId: string, status: PurchaseStatus): Promise<void> {
-    return firstValueFrom(this.http.patch<void>(`${this.url(siteId, proposalId)}/purchasing/rows/${materialId}/status`, { version, status }));
+  advance(siteId: string, proposalId: string, version: string, allocationId: string, status: PurchaseStatus): Promise<void> {
+    return firstValueFrom(this.http.patch<void>(`${this.url(siteId, proposalId)}/purchasing/allocations/${allocationId}/status`, { version, status }));
+  }
+
+  supplements(siteId: string, proposalId: string): Promise<readonly AdminSupplement[]> {
+    return firstValueFrom(this.http.get<readonly AdminSupplement[]>(`${this.url(siteId, proposalId)}/supplements`));
+  }
+
+  saveSupplement(siteId: string, proposalId: string, id: string | null, draft: SupplementDraftRequest): Promise<AdminSupplement> {
+    const url = `${this.url(siteId, proposalId)}/supplements`;
+    return firstValueFrom(id ? this.http.put<AdminSupplement>(`${url}/${id}`, draft)
+      : this.http.post<AdminSupplement>(url, draft));
+  }
+
+  deleteSupplement(siteId: string, proposalId: string, id: string, version: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.url(siteId, proposalId)}/supplements/${id}`, { params: { version } }));
+  }
+
+  reviewSupplement(siteId: string, proposalId: string, id: string): Promise<SupplementReview> {
+    return firstValueFrom(this.http.get<SupplementReview>(`${this.url(siteId, proposalId)}/supplements/${id}/review`));
+  }
+
+  sendSupplement(siteId: string, proposalId: string, id: string, reviewToken: string): Promise<AdminSupplement> {
+    return firstValueFrom(this.http.patch<AdminSupplement>(
+      `${this.url(siteId, proposalId)}/supplements/${id}/send`, { reviewToken }));
+  }
+
+  withdrawSupplement(siteId: string, proposalId: string, id: string): Promise<AdminSupplement> {
+    return firstValueFrom(this.http.patch<AdminSupplement>(`${this.url(siteId, proposalId)}/supplements/${id}/withdraw`, null));
   }
 
   refresh(): Promise<void> {

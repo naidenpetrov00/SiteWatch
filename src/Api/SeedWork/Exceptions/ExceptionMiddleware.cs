@@ -52,6 +52,23 @@ internal sealed class ExceptionMiddleware(
                 detail: "Supply a valid manual item with a quantity and a unit price in EUR.",
                 instance: context.Request.Path.Value).ExecuteAsync(context);
         }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Supplements.ValidationMetadata>() is not null)
+        {
+            await Results.Problem(
+                statusCode: ex.StatusCode,
+                title: "Invalid supplement request",
+                instance: context.Request.Path.Value).ExecuteAsync(context);
+        }
+        catch (ValidationException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Supplements.ValidationMetadata>() is not null)
+        {
+            var errors = ex.Errors.GroupBy(error => error.PropertyName)
+                .ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage).ToArray());
+            await Results.ValidationProblem(errors,
+                detail: string.Join(" ", ex.Errors.Select(error => error.ErrorMessage)))
+                .ExecuteAsync(context);
+        }
         catch (ValidationException ex)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;

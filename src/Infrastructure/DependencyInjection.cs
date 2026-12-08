@@ -121,7 +121,9 @@ public static class DependencyInjection
         services.AddScoped<ProposalPdfRenderer>();
         services.AddScoped<ProposalDocumentBlobStorage>();
         services.AddScoped<IProposalService, ProposalService>();
-        services.AddScoped<IWorkPlanService, WorkPlanService>();
+        services.AddScoped<WorkPlanService>();
+        services.AddScoped<IWorkPlanService>(provider => provider.GetRequiredService<WorkPlanService>());
+        services.AddScoped<ISupplementService>(provider => provider.GetRequiredService<WorkPlanService>());
 
         services
             .AddIdentity<ApplicationUser, IdentityRole>(options =>
