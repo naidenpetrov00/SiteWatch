@@ -81,6 +81,16 @@ export class OfferCommercialSummaryComponent {
     return this.discountForm.dirty;
   }
 
+  discardEdits(): void {
+    const totals = this.matrix()?.commercialTotals;
+    if (totals) {
+      this.discountForm.reset({
+        activityDiscountPercentage: totals.activityDiscountPercentage,
+        productDiscountPercentage: totals.productDiscountPercentage
+      });
+    }
+  }
+
   isMutating(): boolean {
     return this.offersService.updateDiscountsMutation.isPending();
   }

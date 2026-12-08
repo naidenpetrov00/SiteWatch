@@ -35,6 +35,7 @@ public sealed record ProposalSummaryDto(
     public string? ExactTotal { get; init; }
 
     public bool HasOpenChangeRequest { get; init; }
+    public bool HasPdf { get; init; }
 
     public static ProposalSummaryDto From(
         Proposal proposal,
@@ -115,13 +116,13 @@ public sealed record ProposalDetailsDto(
     public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ExactCommercialTotalsDto? ExactTotals => ManualItems.Count > 0
-        ? ExactCommercialTotalsDto.From(
+    public ExactCommercialTotalsDto ExactTotals => ExactCommercialTotalsDto.From(
             ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
             ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
-            ProductDiscountAmount, ProductTotalAfterDiscount, Total)
-        : null;
+            ProductDiscountAmount, ProductTotalAfterDiscount, Total);
 
+    public string? InitialReviewVersion { get; init; }
+    public ProposalRevisionDifferenceDto? Difference { get; init; }
     public Guid? BaseProposalId { get; init; }
     public int? BaseRevisionNumber { get; init; }
     public Guid? WorkingOfferId { get; init; }

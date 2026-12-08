@@ -130,7 +130,10 @@ internal sealed partial class ProposalService
                     totals.ProductDiscountAmount, totals.ProductTotalAfterDiscount, totals.CombinedOfferTotal),
                 blockers, readiness.Warnings,
                 linkedRequest is null ? null : ProposalChangeRequestDto.From(linkedRequest, previous.RevisionNumber),
-                latestRequest is null ? null : ProposalChangeRequestDto.From(latestRequest, previous.RevisionNumber));
+                latestRequest is null ? null : ProposalChangeRequestDto.From(latestRequest, previous.RevisionNumber))
+            {
+                Difference = await LoadDifferenceAsync(draft, previous, token, copy, readiness)
+            };
         }, token);
 
     public Task<ClientProposalDetailsDto> RequestChangesAsync(RequestProposalChangesCommand request, CancellationToken token) =>

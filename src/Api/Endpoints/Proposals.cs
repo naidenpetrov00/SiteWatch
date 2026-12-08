@@ -133,10 +133,11 @@ public sealed class Proposals : EndpointGroupBase
         IMediator mediator,
         Guid siteId,
         Guid offerId,
+        CreateProposalRequest? request,
         CancellationToken cancellationToken)
     {
         var proposalId = await mediator.Send(
-            new CreateProposalCommand(siteId, offerId),
+            new CreateProposalCommand(siteId, offerId, request?.RecipientVersion, request?.Fields),
             cancellationToken);
         return TypedResults.Created(
             $"/sites/{siteId}/proposals/{proposalId}",
@@ -392,6 +393,9 @@ public sealed class Proposals : EndpointGroupBase
             };
         return TypedResults.File(file.Stream, file.ContentType);
     }
+
+    /// <summary>Confirms the primary client recipient displayed in the initial review.</summary>
+    public sealed record CreateProposalRequest(string RecipientVersion, InitialProposalFields? Fields);
 
     /// <summary>Represents the identifier of a newly created Proposal revision.</summary>
     public sealed record ProposalCreatedResponse(Guid Id);

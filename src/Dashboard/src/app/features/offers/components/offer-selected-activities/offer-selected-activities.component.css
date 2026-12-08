@@ -282,3 +282,19 @@
     justify-content: flex-start;
   }
 }
+
+
+.offer-selected__row {
+  cursor: pointer;
+  padding-block: .35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-selected__row > span {
+  display: inline-block;
+  margin-inline-start: .65rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.offer-selected__row small { display: block; }
+.offer-selected__activity > header { margin-block-start: .65rem; }

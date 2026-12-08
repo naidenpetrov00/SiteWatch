@@ -203,6 +203,7 @@ Proposals/
  ProposalDocumentBlobStorage.cs
  ProposalPdfRenderer.cs
  ProposalService.cs
+ ProposalService.Difference.cs
  ProposalService.Revisions.cs
 RetailerExtractionProfiles/Services/
  RetailerExtractionHostGate.cs

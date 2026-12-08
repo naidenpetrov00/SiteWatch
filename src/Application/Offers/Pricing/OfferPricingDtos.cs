@@ -47,7 +47,11 @@ public sealed record OfferPricingProductRowDto(
     decimal? SelectedRequiredTotal,
     decimal? SelectedOptionalTotal,
     OfferSelectedPriceDto? SelectedPrice,
-    IReadOnlyList<OfferRetailerPriceCellDto> RetailerPrices);
+    IReadOnlyList<OfferRetailerPriceCellDto> RetailerPrices)
+{
+    public string? ExactSelectedRequiredTotal => ExactCommercialTotalsDto.FormatAmount(SelectedRequiredTotal);
+    public string? ExactSelectedOptionalTotal => ExactCommercialTotalsDto.FormatAmount(SelectedOptionalTotal);
+}
 
 /// <summary>Identifies the Activity requirement represented by one Product row.</summary>
 public sealed record OfferPricingRequirementDto(

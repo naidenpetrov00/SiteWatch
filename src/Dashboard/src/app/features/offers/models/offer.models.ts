@@ -8,6 +8,14 @@ import { RetailerPriceCollectionRunSummary } from '../../retailers/models/retail
 export type OfferStatus = 'Draft' | 'Finalized' | 'Archived';
 
 export interface OfferSummary {
+  exactAmount?: string | null;
+  currencyCode?: string;
+  isPartialAmount?: boolean;
+  currentProposalId?: string | null;
+  currentProposalStatus?: 'Draft' | 'Issued' | 'Accepted' | 'Rejected';
+  hasOpenChangeRequest?: boolean;
+  activeRevisionDraftId?: string | null;
+  activeRevisionOfferId?: string | null;
   id: string;
   numberId: number;
   siteId: string;
@@ -304,6 +312,8 @@ export interface OfferPricingRequirement {
 }
 
 export interface OfferPricingProductRow {
+  exactSelectedRequiredTotal?: string | null;
+  exactSelectedOptionalTotal?: string | null;
   offerProductLineId: string;
   offerProductRequirementId: string;
   productId: string;
@@ -396,7 +406,21 @@ export interface OfferReadinessRequirement {
   productTypeName: string;
 }
 
+export interface InitialProposalFields {
+  validUntil: string | null;
+  publicNotes: string | null;
+  paymentTerms: string | null;
+}
+
+export interface InitialProposalReview {
+  version: string;
+  readiness: OfferFinalizationReadiness;
+  recipient: { userId: string; displayName: string; email: string; version: string } | null;
+  blockingReasons: readonly string[];
+}
+
 export interface OfferFinalizationReadiness {
+  reviewVersion?: string | null;
   offerId: string;
   status: OfferStatus;
   currencyCode: 'EUR';

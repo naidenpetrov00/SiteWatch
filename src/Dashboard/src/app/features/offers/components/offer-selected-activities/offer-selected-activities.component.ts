@@ -152,6 +152,7 @@ export class OfferSelectedActivitiesComponent {
     ReadonlyMap<string, boolean>
   >();
   readonly editable = input(false);
+  readonly changedRows = input<ReadonlySet<string>>(new Set());
   readonly forms = signal<ReadonlyMap<string, ActivitySectionsForm>>(new Map());
   readonly feedbackMessage = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
@@ -187,6 +188,26 @@ export class OfferSelectedActivitiesComponent {
 
   hasUnsavedEdits(): boolean {
     return [...this.forms().values()].some((form) => form.dirty);
+  }
+
+  async saveEdits(): Promise<boolean> {
+    for (const activity of this.activities()) {
+      const current = this.forms().get(activity.id);
+      if (current?.controls.measurements.dirty) {
+        await this.saveMeasurements(activity);
+        if (this.forms().get(activity.id)?.controls.measurements.dirty) return false;
+      }
+      if (this.forms().get(activity.id)?.controls.pricing.dirty) {
+        await this.savePricing(activity);
+        if (this.forms().get(activity.id)?.controls.pricing.dirty) return false;
+      }
+    }
+    return !this.hasUnsavedEdits();
+  }
+
+  discardEdits(): void {
+    this.reconcileForms(this.activities(), this.editable(), new Map());
+    this.clearFeedback();
   }
 
   formFor(activityId: string): ActivitySectionsForm {

@@ -9,6 +9,8 @@ public interface IProposalService
         Guid offerId,
         CancellationToken cancellationToken);
 
+    Task<Guid> CreateAsync(CreateProposalCommand request, CancellationToken cancellationToken);
+
     Task UpdateMetadataAsync(
         UpdateProposalMetadataCommand request,
         CancellationToken cancellationToken);

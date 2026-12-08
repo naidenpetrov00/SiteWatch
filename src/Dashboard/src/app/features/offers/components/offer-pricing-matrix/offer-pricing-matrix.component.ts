@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ChangeDetectionStrategy,
@@ -9,7 +10,8 @@ import {
   input,
   signal,
   untracked,
-  viewChild
+  viewChild,
+  ElementRef
 } from '@angular/core';
 import {
   AbstractControl,
@@ -18,9 +20,10 @@ import {
   ValidatorFn,
   Validators
 } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
-import { parseEuroInput } from '../../../../shared/purchasing/exact-euro';
+import { formatExactEuro, parseEuroInput } from '../../../../shared/purchasing/exact-euro';
 
 import { DashboardRetailerLookup } from '../../../retailers/models/dashboard-retailer.models';
 import { DashboardRetailersService } from '../../../retailers/services/dashboard-retailers.service';
@@ -52,18 +55,16 @@ import { isPriceCollectionRunUnfinished } from '../../../retailers/models/retail
 import { OfferPricingMatrixActionsComponent } from './offer-pricing-matrix-actions.component';
 import { OfferPricingMatrixCollectionRunsComponent } from './offer-pricing-matrix-collection-runs.component';
 import { OfferPricingMatrixStatusComponent } from './offer-pricing-matrix-status.component';
-import { OfferPricingMatrixSummaryComponent } from './offer-pricing-matrix-summary.component';
 import { OfferPricingMatrixTableComponent } from './offer-pricing-matrix-table.component';
 import { PriceCellForm } from './offer-pricing-matrix.types';
-import { DraftSupplierComparisonComponent } from './draft-supplier-comparison.component';
 @Component({
   selector: 'app-offer-pricing-matrix',
   imports: [
-    DraftSupplierComparisonComponent,
+    DecimalPipe,
+    MatButtonModule,
     OfferPricingMatrixActionsComponent,
     OfferPricingMatrixCollectionRunsComponent,
     OfferPricingMatrixStatusComponent,
-    OfferPricingMatrixSummaryComponent,
     OfferPricingMatrixTableComponent
   ],
   templateUrl: './offer-pricing-matrix.component.html',
@@ -85,7 +86,15 @@ export class OfferPricingMatrixComponent {
   readonly offerId = input.required<string>();
   readonly matrix = computed(() => this.offersService.pricingMatrixQuery.data());
   readonly editable = computed(() => this.matrix()?.status === 'Draft');
-  private readonly supplierComparison = viewChild(DraftSupplierComparisonComponent);
+  private readonly pricingEditor = viewChild<ElementRef<HTMLDetailsElement>>('pricingEditor');
+  readonly changedRows = input<ReadonlySet<string>>(new Set());
+  readonly editingProductId = signal<string | null>(null);
+  readonly editorMatrix = computed(() => {
+    const matrix = this.matrix();
+    const id = this.editingProductId();
+    return matrix && id ? { ...matrix, products: matrix.products.filter(row => row.offerProductLineId === id) } : matrix;
+  });
+  readonly exactMoney = formatExactEuro;
 
   readonly forms = signal<ReadonlyMap<string, PriceCellForm>>(new Map());
   readonly editingLocations = signal<ReadonlyMap<string, string>>(new Map());
@@ -106,7 +115,6 @@ export class OfferPricingMatrixComponent {
       this.offersService.recordManualPriceMutation.isPending() ||
       this.offersService.selectProductPriceMutation.isPending() ||
       this.offersService.clearProductPriceMutation.isPending() ||
-      this.supplierComparison()?.busy() === true ||
       this.offersService.startOnlinePriceCollectionMutation.isPending()
   );
 
@@ -443,8 +451,33 @@ export class OfferPricingMatrixComponent {
   }
 
   hasUnsavedEdits(): boolean {
-    return this.editingLocations().size > 0 ||
-      [...this.forms().values()].some((form) => form.dirty);
+    return [...this.forms().values()].some(form => form.dirty);
+  }
+
+  openPriceEditor(row: OfferPricingProductRow): void {
+    this.editingProductId.set(row.offerProductLineId);
+    const editor = this.pricingEditor()?.nativeElement;
+    if (!editor) return;
+    editor.open = true;
+    editor.querySelector('summary')?.focus();
+  }
+
+  async saveEdits(): Promise<boolean> {
+    for (const row of this.matrix()?.products ?? []) {
+      for (const cell of row.retailerPrices) {
+        const key = this.cellKey(row.offerProductLineId, cell.retailerId);
+        if (!this.forms().get(key)?.dirty) continue;
+        await this.savePrice(this.editingLocations().get(key) ?? '', row, cell);
+        if (this.forms().get(key)?.dirty) return false;
+      }
+    }
+    return !this.hasUnsavedEdits();
+  }
+
+  discardEdits(): void {
+    this.editingLocations.set(new Map());
+    this.cellErrors.set(new Map());
+    this.reconcileForms(this.matrix()?.products ?? [], this.editable(), new Map());
   }
 
   canEditCell(cell: OfferRetailerPriceCell): boolean {

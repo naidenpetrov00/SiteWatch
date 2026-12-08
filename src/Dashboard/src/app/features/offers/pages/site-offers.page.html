@@ -1,17 +1,8 @@
 <main class="site-offers-page">
   <header class="site-offers-page__header">
     <div>
-      <p class="site-offers-page__eyebrow">Sites Management</p>
-      <h1>
-        @if (site(); as currentSite) {
-          Offers for Site #{{ currentSite.numberId }} · {{ currentSite.name }}
-        } @else {
-          Site Offers
-        }
-      </h1>
-      <p class="site-offers-page__summary">
-        Find and review draft, finalized, or archived offers for this site.
-      </p>
+      <h1>Site Offers</h1>
+      @if (site(); as currentSite) { <p>{{ currentSite.name }}</p> }
     </div>
 
     <a mat-stroked-button routerLink="/manage-sites">Back to Site Catalog</a>
@@ -25,7 +16,6 @@
     </p>
   } @else {
     <app-data-table
-      tableEyebrow="Offers"
       tableLabel="Site Offers"
       emptyMessage="This site does not have any offers yet."
       filterApplyMode="search"

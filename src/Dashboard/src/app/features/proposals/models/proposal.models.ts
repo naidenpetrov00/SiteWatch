@@ -25,6 +25,7 @@ export interface ProposalSummary {
   unpricedOptionalItemCount: number;
   canRespond: boolean;
   hasOpenChangeRequest?: boolean;
+  hasPdf?: boolean;
   supersededByRevisionNumber: number | null;
 }
 
@@ -78,7 +79,26 @@ export interface ProposalProductLine {
   sortOrder: number;
 }
 
+export interface ProposalPositionChange {
+  kind: 'Added' | 'Changed' | 'Removed';
+  positionType: string;
+  currentId: string | null;
+  previousName: string | null;
+  currentName: string | null;
+  previousTotal: string | null;
+  currentTotal: string | null;
+}
+
+export interface ProposalRevisionDifference {
+  exactTotal: string | null;
+  exactDelta: string | null;
+  isPartial: boolean;
+  positions: readonly ProposalPositionChange[];
+}
+
 export interface ProposalDetails extends ProposalSummary {
+  initialReviewVersion?: string | null;
+  difference?: ProposalRevisionDifference | null;
   siteNumberId: number;
   siteName: string;
   siteAddress: string;
@@ -150,6 +170,7 @@ export interface ProposalChangeRequest {
 }
 
 export interface ProposalRevisionReview {
+  difference?: ProposalRevisionDifference | null;
   version: string;
   baseRevisionNumber: number;
   baseStatus: ProposalStatus;

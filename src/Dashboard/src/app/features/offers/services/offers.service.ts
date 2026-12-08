@@ -15,6 +15,8 @@ import {
   AddOfferActivityRequest,
   AddOfferPricingRetailerRequest,
   CreateOfferResponse,
+  InitialProposalFields,
+  InitialProposalReview,
   OfferActivityCandidate,
   OfferActivityCatalogNode,
   OfferDetails,
@@ -279,14 +281,17 @@ export class OffersService {
     onSuccess: async (_, request) => this.invalidateSiteOffers(request.siteId)
   }));
 
-  readonly finalizeOfferMutation = injectMutation<void, Error, OfferRouteIdentity>(
+  readonly finalizeOfferMutation = injectMutation<void, Error, OfferRouteIdentity & {
+    reviewVersion: string;
+    proposalFields?: InitialProposalFields;
+  }>(
     () => ({
       mutationKey: ['offers', 'finalize'],
-      mutationFn: ({ siteId, offerId }) =>
+      mutationFn: ({ siteId, offerId, reviewVersion, proposalFields }) =>
         firstValueFrom(
           this.http.patch<void>(
             buildApiUrl(`/sites/${siteId}/offers/${offerId}/finalize`),
-            null
+            { reviewVersion, proposalFields }
           )
         ),
       onSuccess: async (_, request) =>
@@ -669,8 +674,28 @@ export class OffersService {
     return this.updateOfferMutation.mutateAsync(request);
   }
 
-  finalizeOffer(siteId: string, offerId: string): Promise<void> {
-    return this.finalizeOfferMutation.mutateAsync({ siteId, offerId });
+  finalizeOffer(siteId: string, offerId: string, reviewVersion: string, proposalFields?: InitialProposalFields): Promise<void> {
+    return this.finalizeOfferMutation.mutateAsync({ siteId, offerId, reviewVersion, proposalFields });
+  }
+
+  reviewInitialProposal(siteId: string, offerId: string, fields: InitialProposalFields): Promise<InitialProposalReview> {
+    return firstValueFrom(this.http.post<InitialProposalReview>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/proposal-review`), fields
+    ));
+  }
+
+  fetchReadiness(siteId: string, offerId: string): Promise<OfferFinalizationReadiness> {
+    return firstValueFrom(this.http.get<OfferFinalizationReadiness>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/readiness`)
+    ));
+  }
+
+  fetchOffer(siteId: string, offerId: string): Promise<OfferDetails> {
+    return firstValueFrom(this.http.get<OfferDetails>(buildApiUrl(`/sites/${siteId}/offers/${offerId}`)));
+  }
+
+  refreshOfferList(siteId: string): Promise<void> {
+    return this.queryClient.invalidateQueries({ queryKey: ['offers', 'site', siteId, 'list'] });
   }
 
   refreshOfferWorkspace(siteId: string, offerId: string): Promise<void> {

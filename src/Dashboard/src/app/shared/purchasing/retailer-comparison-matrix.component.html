@@ -1,0 +1,63 @@
+<div class="matrix-scroll" tabindex="0" role="region" aria-label="Retailer quote matrix">
+  <table aria-label="Quotes by material and retailer">
+    <thead>
+      <tr>
+        <th scope="col">Material</th>
+        @for (column of columns(); track column.id) { <th scope="col">{{ column.name }}</th> }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row.id) {
+        <tr>
+          <th scope="row">
+            {{ row.name }}
+            @if (row.required) { <small>{{ row.required | number: '1.0-8' }} required</small> }
+            @if (row.optional) { <small>{{ row.optional | number: '1.0-8' }} optional</small> }
+          </th>
+          @for (column of columns(); track column.id) {
+            <td>
+              @if (row.quotes.get(column.id); as quote) {
+                <button class="quote" type="button"
+                  [attr.aria-label]="row.name + ' · ' + column.name + ' · ' + money(quote.purchaseCost)"
+                  [attr.aria-pressed]="choices().get(row.id) === column.id"
+                  [class.proposed]="row.proposedRetailerId === column.id"
+                  (click)="choice.emit({ rowId: row.id, retailerId: choices().get(row.id) === column.id ? '' : column.id })">
+                  <strong>{{ money(quote.purchaseCost) }}</strong>
+                  <small>{{ money(quote.unitPrice) }} / {{ quote.basis }}</small>
+                  @if (row.required && row.optional && quote.requiredPurchaseCost) {
+                    <small>{{ money(quote.requiredPurchaseCost) }} required only</small>
+                  }
+                  @if (row.currentRetailerId === column.id) { <small>In offer</small> }
+                  @if (row.proposedRetailerId === column.id) { <small>Proposed</small> }
+                </button>
+                @if (quote.canSellFractionalMetres) {
+                  <label class="fractional">
+                    <input type="checkbox" [checked]="fractionalMetres().has(quote.observationId)"
+                      (change)="fractionalChange.emit({ observationId: quote.observationId, checked: $any($event.target).checked })" />
+                    Sells fractional metres
+                    <span class="cdk-visually-hidden">{{ row.name }} · {{ column.name }}</span>
+                  </label>
+                }
+              } @else {
+                <span class="missing">No comparable quote</span>
+                @if (row.currentRetailerId === column.id) { <small>In offer</small> }
+              }
+            </td>
+          }
+        </tr>
+      } @empty {
+        <tr><td [attr.colspan]="columns().length + 1">No catalogue materials to compare.</td></tr>
+      }
+    </tbody>
+    @if (rows().length) {
+      <tfoot>
+        <tr>
+          <th scope="row">Complete list</th>
+          @for (column of columns(); track column.id) {
+            <td>{{ column.completeCost ? money(column.completeCost) : 'Incomplete' }}</td>
+          }
+        </tr>
+      </tfoot>
+    }
+  </table>
+</div>

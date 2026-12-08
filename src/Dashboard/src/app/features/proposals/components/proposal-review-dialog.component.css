@@ -1,0 +1,36 @@
+.review-summary {
+  display: grid;
+  gap: .6rem;
+  padding: .9rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: .75rem;
+  background: var(--sw-panel);
+}
+
+.review-summary div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 2fr;
+  gap: .5rem;
+}
+
+.review-summary dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.review-fields {
+  display: grid;
+  gap: .25rem;
+}
+
+.review-warning { color: var(--sw-warning); }
+.review-error { color: var(--mat-sys-error); }
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .6rem;
+  width: 100%;
+}

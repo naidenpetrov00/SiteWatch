@@ -1,12 +1,11 @@
 <section class="offer-activity-browser" aria-labelledby="offer-activity-browser-heading">
   <div class="offer-activity-browser__heading">
     <div>
-      <p class="offer-activity-browser__eyebrow">Activity Catalog</p>
-      <h2 id="offer-activity-browser-heading">Add Activities</h2>
+      <h2 id="offer-activity-browser-heading">Activity Catalogue</h2>
     </div>
     <div class="offer-activity-browser__tree-actions">
       <button mat-stroked-button type="button" [disabled]="manualItemDisabled()" (click)="manualItemRequested.emit()">
-        Add Manual Item
+        Add Manual Activity
       </button>
       <button mat-icon-button type="button" aria-label="Expand all folders" (click)="expandAll()">
         <mat-icon>unfold_more</mat-icon>

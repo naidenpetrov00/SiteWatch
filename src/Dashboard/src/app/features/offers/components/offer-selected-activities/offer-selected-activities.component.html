@@ -1,14 +1,4 @@
-<section class="offer-selected" aria-labelledby="offer-selected-heading">
-  <div class="offer-selected__heading">
-    <div>
-      <p class="offer-selected__eyebrow">Selected Activities</p>
-      <h2 id="offer-selected-heading">Sections &amp; Product Requirements</h2>
-    </div>
-    @if (!editable()) {
-      <p class="offer-selected__readonly">Saved snapshot · read-only</p>
-    }
-  </div>
-
+<section class="offer-selected" aria-label="Catalogue activities in this offer">
   @if (feedbackMessage()) {
     <p class="offer-selected__feedback offer-selected__feedback--success" aria-live="polite">
       {{ feedbackMessage() }}
@@ -28,7 +18,17 @@
   } @else {
     <div class="offer-selected__list">
       @for (activity of activities(); track activity.id) {
-        <article class="offer-selected__activity">
+        <details class="offer-selected__activity" [id]="'activity-' + activity.id">
+          <summary class="offer-selected__row">
+            <strong>{{ activity.name }}</strong>
+            <span>
+              @for (section of activity.sections; track section.id) {
+                <small [class.changed]="changedRows().has(section.id)">{{ formatQuantity(section.requestedMeasurement) }} {{ measurementUnit(section.measurementUnit) }}
+                  · {{ formatCurrency(section.priceTotal) }} @if (changedRows().has(section.id)) { · Changed }</small>
+              }
+            </span>
+            <span>{{ editable() ? 'Edit details' : 'View details' }}</span>
+          </summary>
           <header>
             <div>
               <span class="offer-selected__number">Activity #{{ activity.activityNumberId }}</span>
@@ -332,7 +332,7 @@
               }
             </div>
           }
-        </article>
+        </details>
       }
     </div>
   }

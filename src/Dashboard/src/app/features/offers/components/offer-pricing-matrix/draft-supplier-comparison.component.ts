@@ -1,10 +1,13 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 
 import { ComparisonMethod, comparisonMethods } from '../../../../shared/purchasing/comparison-methods';
+import {
+  RetailerComparisonMatrixComponent, RetailerMatrixColumn, RetailerMatrixRow
+} from '../../../../shared/purchasing/retailer-comparison-matrix.component';
 import { formatExactEuro } from '../../../../shared/purchasing/exact-euro';
 import { DraftPricingReview, DraftPricingReviewRequest } from '../../models/draft-price-review.models';
 import { OffersService } from '../../services/offers.service';
@@ -12,25 +15,26 @@ import { getOfferError } from '../../utils/offer-error';
 
 @Component({
   selector: 'app-draft-supplier-comparison',
-  imports: [DecimalPipe, FormsModule, MatButtonModule],
+  imports: [DecimalPipe, FormsModule, MatButtonModule, RetailerComparisonMatrixComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './draft-supplier-comparison.component.html',
   styles: `
-    details { margin: 1rem 0; }
-    summary { cursor: pointer; }
-    .comparison-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
-    .comparison-table { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { padding: .5rem; border-bottom: 1px solid var(--mat-sys-outline-variant, #d6dae0); text-align: left; vertical-align: top; }
-    small { display: block; }
-    [role='alert'] { color: var(--mat-sys-error, #a32220); }
+    fieldset { display: grid; gap: .85rem; border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+    .comparison-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    label { display: inline-flex; align-items: center; gap: .55rem; }
+    select { font: inherit; color: inherit; background: var(--sw-panel); padding: .35rem; border: 1px solid var(--mat-sys-outline); border-radius: .4rem; }
+    .change-list { display: grid; gap: .55rem; padding-inline-start: 1.25rem; }
+    .change-list label { flex-wrap: wrap; }
+    .comparison-estimate { padding: .85rem; border: 1px solid var(--mat-sys-outline-variant); border-radius: .75rem; }
+    [role='alert'] { color: var(--mat-sys-error); }
   `
 })
-export class DraftSupplierComparisonComponent {
+export class DraftSupplierComparisonComponent implements OnInit {
   private readonly offers = inject(OffersService);
   readonly siteId = input.required<string>();
   readonly offerId = input.required<string>();
   readonly busy = signal(false);
+  readonly applied = output<void>();
   readonly methods = comparisonMethods;
   readonly money = formatExactEuro;
   readonly method = signal<ComparisonMethod>('Manual');
@@ -53,6 +57,14 @@ export class DraftSupplierComparisonComponent {
       && (result.method !== 'CheapestCompleteList'
         || (result.complete && result.rows.filter(row => row.changesSelection).length === this.confirmedIds().size));
   });
+  readonly columns = computed<readonly RetailerMatrixColumn[]>(() => this.review()?.result.coverage.map(coverage => ({
+    id: coverage.retailerId, name: coverage.retailerName, completeCost: coverage.completePurchaseCost
+  })) ?? []);
+  readonly rows = computed<readonly RetailerMatrixRow[]>(() => this.review()?.result.rows.map(row => ({
+    id: row.lineId, name: row.name, required: row.requiredQuantity, optional: row.optionalQuantity,
+    quotes: new Map(row.options.map(option => [option.retailerId, option] as const)),
+    currentRetailerId: row.currentRetailerId, proposedRetailerId: row.proposed?.retailerId ?? null
+  })) ?? []);
   readonly selectionReviewed = computed(() => {
     const review = this.review();
     const selected = this.confirmedIds();
@@ -61,6 +73,21 @@ export class DraftSupplierComparisonComponent {
       && review.request.applyLineIds.every(id => selected.has(id));
   });
   readonly canApply = computed(() => this.selectionReviewed() && this.review()?.result.canApply === true);
+
+  ngOnInit(): void {
+    void this.compare();
+  }
+
+  hasUnsavedEdits(): boolean {
+    return this.choices().size > 0 || this.confirmedIds().size > 0 || this.fractionalMetreIds().size > 0;
+  }
+
+  discardEdits(): void {
+    this.choices.set(new Map());
+    this.confirmedIds.set(new Set());
+    this.fractionalMetreIds.set(new Set());
+    this.review.set(null);
+  }
 
   async changeMethod(method: ComparisonMethod): Promise<void> {
     this.method.set(method);
@@ -145,9 +172,9 @@ export class DraftSupplierComparisonComponent {
     return this.run(async () => {
       await this.offers.applyDraftPricing(this.siteId(), this.offerId(), reviewed.request,
         reviewed.result.previewToken);
-      this.review.set(null);
-      this.confirmedIds.set(new Set());
+      this.discardEdits();
       this.feedback.set('Selected catalogue prices applied.');
+      this.applied.emit();
     });
   }
 

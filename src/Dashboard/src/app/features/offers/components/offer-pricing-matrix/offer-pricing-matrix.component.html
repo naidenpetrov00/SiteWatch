@@ -1,5 +1,4 @@
-<section class="offer-pricing" aria-labelledby="offer-pricing-heading">
-  <app-offer-pricing-matrix-summary [matrix]="matrix()" />
+<section class="offer-pricing" aria-label="Catalogue materials">
 
   <app-offer-pricing-matrix-status
     [feedback]="feedback()"
@@ -10,6 +9,51 @@
   />
 
   @if (!offersService.pricingMatrixQuery.isPending() && !offersService.pricingMatrixQuery.isError() && matrix(); as currentMatrix) {
+    <div class="offer-pricing__materials-scroll">
+      <table class="offer-pricing__materials">
+        <thead><tr><th scope="col">Material</th><th scope="col">Quantity</th><th scope="col">Retailer and unit price</th><th scope="col">Line total</th><th scope="col"><span class="cdk-visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          @for (row of currentMatrix.products; track row.offerProductLineId) {
+            <tr [id]="'material-' + row.offerProductLineId" [class.changed]="changedRows().has(row.offerProductLineId)">
+              <th scope="row">
+                {{ row.title }}
+                @if (changedRows().has(row.offerProductLineId)) { <small>Changed in this revision</small> }
+                @if (row.packageQuantity) { <small>{{ row.packageQuantity | number: '1.0-8' }} {{ row.packageUnit }} per pack</small> }
+              </th>
+              <td>
+                @if (row.requiredQuantity) { <div>{{ row.requiredQuantity | number: '1.0-8' }} required</div> }
+                @if (row.optionalQuantity) { <div>{{ row.optionalQuantity | number: '1.0-8' }} optional</div> }
+              </td>
+              <td>
+                @if (row.selectedPrice; as selection) {
+                  {{ selection.retailerDisplayName }}
+                  <small>{{ exactMoney(selection.exactAmount ?? selection.amount.toString()) }} / {{ selection.basis }}</small>
+                } @else { <span class="offer-pricing__missing">Price required</span> }
+              </td>
+              <td>
+                @if (row.exactSelectedRequiredTotal) { <div>{{ exactMoney(row.exactSelectedRequiredTotal) }} @if (row.optionalQuantity) { required }</div> }
+                @if (row.exactSelectedOptionalTotal) { <div>{{ exactMoney(row.exactSelectedOptionalTotal) }} @if (row.requiredQuantity) { optional }</div> }
+                @if (!row.exactSelectedRequiredTotal && !row.exactSelectedOptionalTotal) { Unavailable }
+              </td>
+              <td>
+                @if (editable()) {
+                  <button mat-button type="button" [attr.aria-label]="(row.selectedPrice ? 'Edit price for ' : 'Set price for ') + row.title"
+                    (click)="openPriceEditor(row)">{{ row.selectedPrice ? 'Edit price' : 'Set price' }}</button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5">No catalogue materials have been selected.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <details #pricingEditor class="offer-pricing__editor">
+      <summary>Retailer pricing and history</summary>
+      @if (editingProductId()) {
+        <button mat-button type="button" (click)="editingProductId.set(null)">Show pricing for all materials</button>
+      }
     <app-offer-pricing-matrix-actions
       [matrix]="currentMatrix"
       [editable]="editable()"
@@ -25,12 +69,8 @@
       [hasLoadError]="offersService.onlinePriceCollectionRunsQuery.isError()"
     />
 
-    @if (editable()) {
-      <app-draft-supplier-comparison [siteId]="siteId()" [offerId]="offerId()" />
-    }
-
     <app-offer-pricing-matrix-table
-      [matrix]="currentMatrix"
+      [matrix]="editorMatrix() ?? currentMatrix"
       [editable]="editable()"
       [isMutating]="isMutating()"
       [forms]="forms()"
@@ -46,5 +86,6 @@
       (selectionClearRequested)="clearSelection($event)"
       (historyRequested)="openHistory($event.row, $event.cell)"
     />
+    </details>
   }
 </section>

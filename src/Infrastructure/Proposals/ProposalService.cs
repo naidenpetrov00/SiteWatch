@@ -46,11 +46,12 @@ internal sealed partial class ProposalService : IProposalService
         this.clock = clock;
     }
 
-    public async Task<Guid> CreateAsync(
-        Guid siteId,
-        Guid offerId,
-        CancellationToken cancellationToken)
+    public Task<Guid> CreateAsync(Guid siteId, Guid offerId, CancellationToken cancellationToken) =>
+        CreateAsync(new CreateProposalCommand(siteId, offerId), cancellationToken);
+
+    public async Task<Guid> CreateAsync(CreateProposalCommand request, CancellationToken cancellationToken)
     {
+        var (siteId, offerId, recipientVersion, fields) = request;
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
             cancellationToken);
@@ -80,19 +81,42 @@ internal sealed partial class ProposalService : IProposalService
                 "A Proposal can only be created from a finalized Offer.");
         }
 
-        if (await dbContext.Proposals.AnyAsync(
-                proposal => proposal.SourceOfferId == offerId && proposal.RevisionNumber == 1, cancellationToken))
+        var existingId = await dbContext.Proposals.AsNoTracking()
+            .Where(item => item.SiteId == siteId && item.SourceOfferId == offerId && item.RevisionNumber == 1)
+            .Select(item => (Guid?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (existingId.HasValue)
         {
-            throw new ProposalConflictException("Use Proposal History to continue this Proposal series.");
+            if (recipientVersion is null)
+            {
+                throw new ProposalConflictException("Use Proposal History to continue this Proposal series.");
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return existingId.Value;
         }
 
         var recipient = offer.Site.PrimaryClientUser
             ?? throw new ProposalConflictException(
                 "Select a Primary Client Recipient for the Site before creating a Proposal.");
+        if (recipientVersion is not null &&
+            (recipientVersion != ProposalRecipientReview.From(recipient)?.Version ||
+             !await dbContext.Sites.AnyAsync(site => site.Id == siteId &&
+                 site.Users.Any(person => person.Id == recipient.Id), cancellationToken)))
+        {
+            throw new ProposalConflictException("The primary client recipient changed. Review the current recipient before creating a Proposal.");
+        }
+        if (fields is not null && (string.IsNullOrEmpty(recipientVersion) || fields.GetBlockingReasons().Any()))
+        {
+            throw new ProposalConflictException("Confirm the recipient and complete the Proposal review fields before creating the draft.");
+        }
+
         Proposal proposal;
         try
         {
             proposal = Proposal.Create(offer, recipient, revisionNumber: 1);
+            if (fields is not null)
+            {
+                proposal.UpdateMetadata(fields.ValidUntil, fields.PublicNotes, fields.PaymentTerms);
+            }
         }
         catch (Exception exception) when (
             exception is InvalidOperationException
@@ -187,6 +211,11 @@ internal sealed partial class ProposalService : IProposalService
                     dbContext.Set<ProposalManualItem>().AddRange(proposal.ManualItems);
                 }
 
+                if (proposal.RevisionNumber == 1 && request.ReviewVersion is not null &&
+                    !string.Equals(request.ReviewVersion, InitialReviewVersion(proposal), StringComparison.Ordinal))
+                {
+                    throw new ProposalConflictException("The saved Proposal changed. Review it again before issuing.");
+                }
                 proposal.EnsureCanIssue();
                 byte[] pdf;
                 try
@@ -264,8 +293,13 @@ internal sealed partial class ProposalService : IProposalService
         var linkedRequest = baseRequests.SingleOrDefault(item => item.Id == proposal.ChangeRequestId);
         var openRequestRevision = proposal.Status == ProposalStatus.Draft
             ? previous?.RevisionNumber ?? proposal.RevisionNumber : proposal.RevisionNumber;
+        var difference = previous is not null && proposal.Status != ProposalStatus.Discarded
+            && (proposal.IssuedAt.HasValue || proposal.PreviousProposalId.HasValue)
+            ? await LoadDifferenceAsync(proposal, previous, cancellationToken)
+            : null;
         return ProposalDetailsDto.From(proposal, supersededBy) with
         {
+            Difference = difference,
             BaseProposalId = previous?.Id,
             BaseRevisionNumber = previous?.RevisionNumber,
             WorkingOfferId = proposal.PreviousProposalId.HasValue ? proposal.SourceOfferId : null,
@@ -277,12 +311,17 @@ internal sealed partial class ProposalService : IProposalService
             CanRespond = ProposalActions.CanAccept(proposal, supersededBy,
                 requests.Any(item => item.Status == ProposalChangeRequestStatus.Open), ProposalActions.Today(clock.GetUtcNow())),
             ChangeSummary = proposal.ChangeSummary,
+            InitialReviewVersion = proposal.RevisionNumber == 1 && proposal.Status == ProposalStatus.Draft
+                ? InitialReviewVersion(proposal) : null,
             DiscardReason = proposal.DiscardReason,
             OpenChangeRequest = openRequest is null ? null : ProposalChangeRequestDto.From(openRequest, openRequestRevision),
             LinkedChangeRequest = linkedRequest is null ? null : ProposalChangeRequestDto.From(linkedRequest, previous?.RevisionNumber ?? proposal.RevisionNumber),
             ChangeRequests = requests.Select(item => ProposalChangeRequestDto.From(item, proposal.RevisionNumber)).ToList()
         };
     }
+
+    private static string InitialReviewVersion(Proposal proposal) =>
+        Application.WorkPlans.PurchaseComparison.Fingerprint(new { proposal.Id, proposal.RowVersion });
 
     public async Task<IReadOnlyList<ProposalSummaryDto>> GetHistoryAsync(
         Guid siteId, Guid offerId, CancellationToken cancellationToken)
@@ -310,6 +349,7 @@ internal sealed partial class ProposalService : IProposalService
             {
                 Proposal = item,
                 HasManualItems = item.ManualItems.Any(),
+                HasPdf = item.Document != null,
                 HasOpenRequest = dbContext.ProposalChangeRequests.Any(request =>
                     request.ProposalId == item.Id && request.Status == ProposalChangeRequestStatus.Open)
             }).ToListAsync(cancellationToken);
@@ -322,6 +362,7 @@ internal sealed partial class ProposalService : IProposalService
             return ProposalSummaryDto.From(item.Proposal, supersededBy, item.HasManualItems) with
             {
                 HasOpenChangeRequest = item.HasOpenRequest,
+                HasPdf = item.HasPdf,
                 CanRespond = ProposalActions.CanAccept(item.Proposal, supersededBy, item.HasOpenRequest, today)
             };
         }).ToList();

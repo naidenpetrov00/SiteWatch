@@ -57,7 +57,18 @@ public sealed record ProposalRevisionReviewDto(
     string Version, int BaseRevisionNumber, string BaseStatus, DateOnly? ValidUntil,
     string? PublicNotes, string? PaymentTerms, string? ChangeSummary,
     ExactCommercialTotalsDto CommercialTotals, IReadOnlyList<string> BlockingReasons, IReadOnlyList<string> Warnings,
-    ProposalChangeRequestDto? LinkedRequest, ProposalChangeRequestDto? LatestRequest);
+    ProposalChangeRequestDto? LinkedRequest, ProposalChangeRequestDto? LatestRequest)
+{
+    public ProposalRevisionDifferenceDto? Difference { get; init; }
+}
+
+/// <summary>Shows a changed, added, or removed commercial position.</summary>
+public sealed record ProposalPositionChangeDto(string Kind, string PositionType, Guid? CurrentId,
+    string? PreviousName, string? CurrentName, string? PreviousTotal, string? CurrentTotal);
+
+/// <summary>Compares saved commercial positions and totals with the base issued revision.</summary>
+public sealed record ProposalRevisionDifferenceDto(
+    string? ExactTotal, string? ExactDelta, bool IsPartial, IReadOnlyList<ProposalPositionChangeDto> Positions);
 
 public static class ProposalActions
 {
