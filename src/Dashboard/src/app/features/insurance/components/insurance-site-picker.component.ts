@@ -18,10 +18,14 @@ import { InsuranceService } from '../insurance.service';
         (input)="changeTerm($event)" placeholder="All sites" autocomplete="off" />
       <mat-autocomplete #siteOptions="matAutocomplete" [displayWith]="siteName"
         (optionSelected)="selectSite($event)">
-        @for (site of options(); track site.id) {
-          <mat-option [value]="site">{{ site.name }}{{ site.address ? ' · ' + site.address : '' }}</mat-option>
-        } @empty {
-          <mat-option disabled>{{ sites.isFetching() ? 'Loading sites…' : 'No matching sites' }}</mat-option>
+        @if (sites.isError()) {
+          <mat-option class="sw-picker-message sw-picker-message--error" disabled>{{ errorMessage() }}</mat-option>
+        } @else {
+          @for (site of options(); track site.id) {
+            <mat-option [value]="site">{{ site.name }}{{ site.address ? ' · ' + site.address : '' }}</mat-option>
+          } @empty {
+            <mat-option class="sw-picker-message" disabled>{{ sites.isFetching() ? 'Loading sites…' : 'No matching sites' }}</mat-option>
+          }
         }
       </mat-autocomplete>
       @if (sites.isError()) {

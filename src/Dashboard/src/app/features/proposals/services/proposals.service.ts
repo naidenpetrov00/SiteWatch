@@ -10,9 +10,12 @@ import { firstValueFrom } from 'rxjs';
 
 import { buildApiUrl } from '../../../core/api/api-url';
 import { OffersService } from '../../offers/services/offers.service';
+import type { InitialProposalFields } from '../../offers/models/offer.models';
 import {
   CreateProposalResponse,
   ProposalDetails,
+  ProposalIssueFields,
+  ProposalIssueReview,
   ProposalPdfAccess,
   ProposalRevisionReview,
   ProposalSummary,
@@ -75,20 +78,17 @@ export class ProposalsService {
   readonly createMutation = injectMutation<
     CreateProposalResponse,
     Error,
-    ProposalHistoryRoute
+    ProposalHistoryRoute & { recipientVersion: string; fields: InitialProposalFields }
   >(() => ({
     mutationKey: ['proposals', 'create'],
-    mutationFn: ({ siteId, offerId }) =>
+    mutationFn: ({ siteId, offerId, recipientVersion, fields }) =>
       firstValueFrom(
         this.http.post<CreateProposalResponse>(
           buildApiUrl(`/sites/${siteId}/offers/${offerId}/proposals`),
-          {}
+          { recipientVersion, fields }
         )
       ),
-    onSuccess: async (_, route) =>
-      this.queryClient.invalidateQueries({
-        queryKey: this.historyKey(route.siteId, route.offerId)
-      })
+    onSettled: async (_, __, route) => this.refreshSite(route.siteId)
   }));
 
   readonly updateMetadataMutation = injectMutation<
@@ -104,23 +104,24 @@ export class ProposalsService {
           { validUntil, publicNotes, paymentTerms, changeSummary }
         )
       ),
-    onSuccess: async (_, request) =>
+    onSettled: async (_, __, request) =>
       this.queryClient.invalidateQueries({
         queryKey: this.detailKey(request.siteId, request.proposalId)
       })
   }));
 
   readonly issueMutation = injectMutation<void, Error, ProposalDetailRoute & {
-    reviewVersion?: string;
+    reviewVersion: string;
+    fields?: ProposalIssueFields;
     workingOfferId?: string | null;
   }>(
     () => ({
       mutationKey: ['proposals', 'issue'],
-      mutationFn: ({ siteId, proposalId, reviewVersion }) =>
+      mutationFn: ({ siteId, proposalId, reviewVersion, fields }) =>
         firstValueFrom(
           this.http.patch<void>(
             buildApiUrl(`/sites/${siteId}/proposals/${proposalId}/issue`),
-            reviewVersion ? { reviewVersion } : null
+            { reviewVersion, fields }
           )
         ),
       onSettled: async (_, __, route) =>
@@ -136,16 +137,35 @@ export class ProposalsService {
     this.detailRoute.set({ siteId, proposalId });
   }
 
-  create(siteId: string, offerId: string): Promise<CreateProposalResponse> {
-    return this.createMutation.mutateAsync({ siteId, offerId });
+  create(siteId: string, offerId: string, recipientVersion: string, fields: InitialProposalFields): Promise<CreateProposalResponse> {
+    return this.createMutation.mutateAsync({ siteId, offerId, recipientVersion, fields });
+  }
+
+  fetchHistory(siteId: string, offerId: string): Promise<readonly ProposalSummary[]> {
+    return firstValueFrom(this.http.get<readonly ProposalSummary[]>(
+      buildApiUrl(`/sites/${siteId}/offers/${offerId}/proposals`)
+    ));
+  }
+
+  fetchProposal(siteId: string, proposalId: string): Promise<ProposalDetails> {
+    return firstValueFrom(this.http.get<ProposalDetails>(
+      buildApiUrl(`/sites/${siteId}/proposals/${proposalId}`)
+    ));
   }
 
   updateMetadata(request: UpdateProposalMetadataRequest): Promise<void> {
     return this.updateMetadataMutation.mutateAsync(request);
   }
 
-  issue(siteId: string, proposalId: string, reviewVersion?: string, workingOfferId?: string | null): Promise<void> {
-    return this.issueMutation.mutateAsync({ siteId, proposalId, reviewVersion, workingOfferId });
+  issue(siteId: string, proposalId: string, reviewVersion: string, workingOfferId?: string | null,
+    fields?: ProposalIssueFields): Promise<void> {
+    return this.issueMutation.mutateAsync({ siteId, proposalId, reviewVersion, workingOfferId, fields });
+  }
+
+  reviewIssue(siteId: string, proposalId: string): Promise<ProposalIssueReview> {
+    return firstValueFrom(this.http.get<ProposalIssueReview>(
+      this.proposalUrl(siteId, proposalId, 'issue-review')
+    ));
   }
 
   async startRevision(siteId: string, proposalId: string, changeRequestId?: string): Promise<CreateProposalResponse> {
@@ -192,8 +212,15 @@ export class ProposalsService {
     }
   }
 
-  refreshSite(siteId: string): Promise<void> {
-    return this.queryClient.invalidateQueries({ queryKey: ['proposals', 'site', siteId] });
+  refreshDetail(siteId: string, proposalId: string): Promise<void> {
+    return this.queryClient.invalidateQueries({ queryKey: this.detailKey(siteId, proposalId) });
+  }
+
+  async refreshSite(siteId: string): Promise<void> {
+    await Promise.all([
+      this.queryClient.invalidateQueries({ queryKey: ['proposals', 'site', siteId] }),
+      this.offersService.refreshOfferList(siteId)
+    ]);
   }
 
   private async refreshRevisionState(siteId: string, workingOfferId?: string | null): Promise<void> {

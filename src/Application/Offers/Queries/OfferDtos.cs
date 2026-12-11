@@ -13,6 +13,15 @@ public sealed record OfferSummaryDto(
     DateTimeOffset Created,
     DateTimeOffset LastModified)
 {
+    public string? ExactAmount { get; init; }
+    public string CurrencyCode { get; init; } = "EUR";
+    public bool IsPartialAmount { get; init; }
+    public Guid? CurrentProposalId { get; init; }
+    public string? CurrentProposalStatus { get; init; }
+    public bool HasOpenChangeRequest { get; init; }
+    public Guid? ActiveRevisionDraftId { get; init; }
+    public Guid? ActiveRevisionOfferId { get; init; }
+
     public static OfferSummaryDto From(Offer offer) => new(
         offer.Id,
         offer.NumberId,

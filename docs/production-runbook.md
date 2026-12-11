@@ -367,6 +367,45 @@ List them without modifying anything:
 sudo ls -lh /mnt/HC_Volume_107250753/sitewatch/backups
 ```
 
+## Back up Azurite and SQL together
+
+SiteWatch stores uploaded files and Azurite metadata in `azurite/` on the
+Hetzner Volume. The SQL-only command above does not archive this directory.
+Use the paired backup for a recovery point that includes both files and the
+database that references them.
+
+```bash
+sudo ./deploy/backup-database.sh --preview-azurite-retention
+```
+
+During an approved maintenance window, run a paired backup manually:
+
+```bash
+sudo ./deploy/backup-database.sh --with-azurite
+```
+
+This stops the API and Azurite while it creates and verifies the SQL backup
+and copies the entire Azurite directory into a private staging directory on
+the Volume. SQL Server remains running. The script starts the existing API
+and Azurite containers before uploading to Borg, and attempts to start them
+on failure if they were stopped for the backup. The time to capture SQL and
+the local copy determines the length of the interruption.
+
+The paired run creates the normal SQL archive and a `sitewatch-azurite-*`
+archive containing `azurite/` and that run's verified `backups/*.bak` file.
+A failure to stage Azurite falls back to an SQL-only backup if the services
+can be restored and marks the paired run as failed. Use the paired archive's
+own `.bak` file when restoring from that recovery point. The procedure for
+testing archive extraction below can be used to inspect both entries in an
+isolated directory.
+
+The Azurite retention policy keeps seven daily and four weekly archives. Its
+filter matches only `sitewatch-azurite-*`. The SQL policy, controlled by
+`BORG_RETENTION_ENABLED`, keeps seven daily, four weekly and six monthly
+archives when enabled. The one-off `sitewatch-trial-azurite-*` series sits
+outside both policies. The paired backup covers SQL and Azurite data. Host
+settings, Data Protection keys and Caddy state require their own backup.
+
 ## Inspect the automatic backup schedule
 
 ```bash
@@ -375,8 +414,19 @@ sudo systemctl list-timers \
   --all
 ```
 
-The timer is configured to run daily at 03:00 Europe/Sofia. `Persistent=true`
-means systemd runs a missed backup after the server starts again.
+The timer is configured to run daily at 03:00 Europe/Sofia. The installed
+service must use `backup-database.sh --scheduled` to take paired backups.
+`Persistent=true` means systemd runs a missed backup after the server starts
+again. Catch-up runs beginning outside 03:00–03:59 Europe/Sofia take only an
+SQL backup so the API stays online outside the overnight window.
+
+After deploying the updated script, verify the installed unit with
+`systemctl cat sitewatch-database-backup.service`. If the service uses the
+previous SQL-only `ExecStart`, preview the Azurite retention policy before
+installing the updated `deploy/systemd/sitewatch-database-backup.service` and
+running `sudo systemctl daemon-reload`. Confirm the timer's next run with the
+command above. For an overnight run, verify the journal records both the SQL
+archive and `Created paired Azurite and SQL archive`.
 
 Inspect the latest backup execution:
 
@@ -403,7 +453,7 @@ sudo ./deploy/backup-database.sh --preview-retention
 This shows which Borg archives would be kept or pruned without creating a backup
 and without deleting any remote archive.
 
-The configured remote policy keeps:
+The configured SQL policy keeps:
 
 - 7 daily archives
 - 4 weekly archives

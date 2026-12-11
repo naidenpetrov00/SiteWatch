@@ -5,9 +5,9 @@
 
 .invoice-dialog__section {
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--sw-raised-panel);
 }
 
 .invoice-dialog__section-title {
@@ -41,7 +41,7 @@
 }
 
 .invoice-dialog__option-subtitle {
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
 }
 
@@ -69,12 +69,12 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(15, 23, 42, 0.52);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .invoice-dialog__summary {
   margin: 0;
-  color: rgba(15, 23, 42, 0.7);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .invoice-dialog__definition-list {
@@ -94,12 +94,12 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(15, 23, 42, 0.58);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .invoice-dialog__definition-item dd {
   margin: 0;
-  color: rgb(15, 23, 42);
+  color: var(--mat-sys-on-surface);
   word-break: break-word;
 }
 
@@ -130,7 +130,7 @@
 }
 
 .invoice-dialog__site-option-subtitle {
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
 }
 
@@ -144,7 +144,7 @@
 
 .invoice-dialog__allocation-error {
   margin: 0.75rem 0 0;
-  color: #b91c1c;
+  color: var(--mat-sys-error);
   font-size: 0.875rem;
 }
 

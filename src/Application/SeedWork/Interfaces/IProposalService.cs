@@ -9,6 +9,8 @@ public interface IProposalService
         Guid offerId,
         CancellationToken cancellationToken);
 
+    Task<Guid> CreateAsync(CreateProposalCommand request, CancellationToken cancellationToken);
+
     Task UpdateMetadataAsync(
         UpdateProposalMetadataCommand request,
         CancellationToken cancellationToken);
@@ -19,6 +21,7 @@ public interface IProposalService
     Task LinkChangeRequestAsync(LinkProposalChangeRequestCommand request, CancellationToken cancellationToken);
     Task DiscardRevisionAsync(DiscardProposalRevisionCommand request, CancellationToken cancellationToken);
     Task<ProposalRevisionReviewDto> ReviewRevisionAsync(ProposalRevisionReviewQuery request, CancellationToken cancellationToken);
+    Task<ProposalIssueReviewDto> ReviewIssueAsync(ProposalIssueReviewQuery request, CancellationToken cancellationToken);
     Task<ClientProposalDetailsDto> RequestChangesAsync(RequestProposalChangesCommand request, CancellationToken cancellationToken);
     Task<ClientProposalDetailsDto> WithdrawChangesAsync(WithdrawProposalChangesCommand request, CancellationToken cancellationToken);
     Task ClarifyChangesAsync(ClarifyProposalChangesCommand request, CancellationToken cancellationToken);

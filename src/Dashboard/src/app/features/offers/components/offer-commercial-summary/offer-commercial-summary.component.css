@@ -8,7 +8,7 @@
   padding: 1.25rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-commercial__heading,
@@ -59,20 +59,20 @@
 }
 
 .offer-commercial__feedback--success {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--sw-success);
+  background: var(--sw-success-container);
 }
 
 .offer-commercial__feedback--error {
-  color: var(--mat-sys-error);
+  color: var(--mat-sys-on-error-container);
   background: var(--mat-sys-error-container);
 }
 
 .offer-commercial__incomplete {
   display: grid;
   gap: 0.2rem;
-  color: var(--mat-sys-on-tertiary-container);
-  background: var(--mat-sys-tertiary-container);
+  color: var(--sw-warning);
+  background: var(--sw-warning-container);
 }
 
 .offer-commercial__totals,

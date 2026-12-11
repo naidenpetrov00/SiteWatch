@@ -12,7 +12,7 @@
 
 .manage-products-page__eyebrow {
   margin: 0 0 0.25rem;
-  color: rgba(15, 23, 42, 0.58);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -27,7 +27,7 @@
 
 .manage-products-page__summary {
   margin: 0.5rem 0 0;
-  color: rgba(15, 23, 42, 0.7);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .manage-products-page__header-actions {

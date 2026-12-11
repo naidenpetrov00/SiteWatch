@@ -3,9 +3,47 @@ section { padding: 1rem 0; }
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: .75rem 0; }
 label { display: inline-flex; gap: .25rem; align-items: center; flex-wrap: wrap; }
 input, select { font: inherit; max-width: 100%; padding: .3rem; }
+:is(input:not([type='checkbox'], [type='radio']), select, textarea):enabled {
+  border: 1px solid var(--mat-sys-outline);
+  background-color: var(--sw-panel);
+  color: var(--mat-sys-on-surface);
+}
 input[type='number'] { width: 7rem; }
 .table-wrap { overflow-x: auto; margin: .75rem 0; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--mat-sys-outline-variant, #d6dae0); }
+thead { background-color: var(--mat-sys-surface-container-high); }
 small { display: block; }
 [role='alert'] { color: var(--mat-sys-error, #a32220); }
+
+:host { min-inline-size: 0; }
+.section-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: .75rem;
+  background: var(--sw-panel);
+}
+.toolbar-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
+.controls > h3 { margin: 0 auto 0 0; }
+.stacked { display: grid; align-items: start; margin-block: .65rem; }
+textarea { box-sizing: border-box; max-inline-size: 100%; padding: .5rem; font: inherit; }
+.table-wrap { max-inline-size: 100%; }
+th, td, summary, p, li { overflow-wrap: anywhere; }
+.text-action {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.attention { color: var(--mat-sys-on-tertiary-container); background: var(--mat-sys-tertiary-container); width: fit-content; padding: .1rem .35rem; border-radius: .25rem; }
+:where(button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--sw-focus, var(--mat-sys-primary));
+  outline-offset: 2px;
+}

@@ -5,6 +5,55 @@
     <title>Dashboard</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      html { color-scheme: light dark; }
+      html[data-theme='light'] { color-scheme: light; }
+      html[data-theme='dark'] { color-scheme: dark; }
+    </style>
+    <script>
+      // Apply the stored preference before the first paint. The account menu uses
+      // the same setter so that the attribute and native color scheme stay in sync.
+      (() => {
+        const storageKey = 'sitewatch.dashboard.theme';
+        const root = document.documentElement;
+        let preference = 'system';
+
+        function applyPreference(value) {
+          preference = value === 'light' || value === 'dark' ? value : 'system';
+          if (preference === 'system') {
+            root.removeAttribute('data-theme');
+          } else {
+            root.setAttribute('data-theme', preference);
+          }
+        }
+
+        try {
+          applyPreference(window.localStorage.getItem(storageKey));
+        } catch {
+          applyPreference('system');
+        }
+
+        window.siteWatchTheme = {
+          get preference() {
+            return preference;
+          },
+          setPreference(value) {
+            applyPreference(value);
+            try {
+              if (preference === 'system') {
+                window.localStorage.removeItem(storageKey);
+              } else {
+                window.localStorage.setItem(storageKey, preference);
+              }
+            } catch {
+              // The preference still applies to this page when storage is unavailable.
+            }
+            return preference;
+          },
+        };
+      })();
+    </script>
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

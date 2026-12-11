@@ -8,7 +8,7 @@
   padding: 1.25rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .offer-activity-browser__heading,
@@ -47,8 +47,6 @@
 }
 
 .offer-activity-browser__tree-region {
-  max-height: 32rem;
-  overflow: auto;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
 }
@@ -82,7 +80,7 @@
 }
 
 .offer-activity-tree__spacer {
-  flex: 0 0 3rem;
+  display: none;
 }
 
 .offer-activity-tree__kind {
@@ -92,9 +90,8 @@
 .offer-activity-tree__label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .offer-activity-tree__number,
@@ -128,3 +125,10 @@
     display: none;
   }
 }
+
+.offer-activity-tree__row {
+  flex-wrap: wrap;
+  padding-block: .35rem;
+}
+
+.offer-activity-tree__label { flex-basis: 7rem; }

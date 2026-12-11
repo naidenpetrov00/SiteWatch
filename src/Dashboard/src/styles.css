@@ -1,1 +1,38 @@
-/* You can add global styles to this file, and also import other style files */
+body {
+  accent-color: var(--mat-sys-primary);
+}
+
+:where(a:any-link) {
+  color: var(--mat-sys-primary);
+  text-underline-offset: 0.15em;
+}
+
+::selection {
+  background-color: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--sw-focus);
+  outline-offset: 2px;
+}
+
+/* Material moves the active option while DOM focus stays on the trigger. */
+:is(.mat-mdc-autocomplete-panel, .mat-mdc-select-panel)
+  mat-option.mat-mdc-option.mat-mdc-option-active {
+  outline: 2px solid var(--sw-focus);
+  outline-offset: -2px;
+}
+
+mat-option.sw-picker-message {
+  --mat-option-label-text-color: var(--mat-sys-on-surface-variant);
+}
+
+mat-option.sw-picker-message--error {
+  --mat-option-label-text-color: var(--mat-sys-error);
+}
+
+/* Message rows are disabled to prevent selection, but their text is still needed. */
+mat-option.sw-picker-message[aria-disabled='true'] .mdc-list-item__primary-text {
+  opacity: 1;
+}

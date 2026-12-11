@@ -1,5 +1,5 @@
 [Unit]
-Description=Create and verify a SiteWatch SQL Server backup
+Description=Back up SiteWatch SQL Server and Azurite
 Requires=docker.service
 Wants=network-online.target
 After=docker.service network-online.target
@@ -9,7 +9,7 @@ ConditionPathExists=/etc/sitewatch/backup/borg.env
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/sitewatch
-ExecStart=/opt/sitewatch/deploy/backup-database.sh
+ExecStart=/opt/sitewatch/deploy/backup-database.sh --scheduled
 TimeoutStartSec=1h
 Nice=10
 IOSchedulingClass=best-effort

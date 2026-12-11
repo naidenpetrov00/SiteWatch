@@ -95,43 +95,110 @@ internal sealed partial class ProposalService
         InFamilyAsync(request.SiteId, request.ProposalId, async () =>
         {
             var draft = await FindProposalAsync(request.SiteId, request.ProposalId, token);
-            var previous = await GetRevisionBaseAsync(draft, token);
-            await RequireCurrentIssuedAsync(previous, token, allowRejected: true);
-            var copy = await LoadWorkingCopyAsync(draft, token);
-            var openRequest = await FindOpenRequestAsync(previous.Id, token);
-            var requests = await LoadRequestsAsync(previous.Id, token);
-            var linkedRequest = requests.SingleOrDefault(item => item.Id == draft.ChangeRequestId);
-            var latestRequest = requests.FirstOrDefault();
-            var readiness = await offerService.EvaluateReadinessAsync(copy, token);
-            var totals = readiness.CommercialTotals;
-            var blockers = readiness.BlockingReasons.ToList();
-            if (openRequest is not null && openRequest.Id != draft.ChangeRequestId)
-            {
-                blockers.Add("Link the current open change request to this draft before issuing.");
-            }
-
-            if (!ProposalActions.IsValid(draft, ProposalActions.Today(clock.GetUtcNow())))
-            {
-                blockers.Add("Set Valid Until to today or a later date.");
-            }
-
-            if (string.IsNullOrWhiteSpace(draft.ChangeSummary))
-            {
-                blockers.Add("Save a short change summary before issuing.");
-            }
-
-            return new ProposalRevisionReviewDto(
-                ReviewVersion(draft, previous, copy, openRequest, readiness.Warnings), previous.RevisionNumber, previous.Status.ToString(),
-                draft.ValidUntil, draft.PublicNotes, draft.PaymentTerms, draft.ChangeSummary,
-                ExactCommercialTotalsDto.From(
-                    totals.ActivitySubtotalBeforeDiscount, totals.ActivityDiscountPercentage,
-                    totals.ActivityDiscountAmount, totals.ActivityTotalAfterDiscount,
-                    totals.ProductSubtotalBeforeDiscount, totals.ProductDiscountPercentage,
-                    totals.ProductDiscountAmount, totals.ProductTotalAfterDiscount, totals.CombinedOfferTotal),
-                blockers, readiness.Warnings,
-                linkedRequest is null ? null : ProposalChangeRequestDto.From(linkedRequest, previous.RevisionNumber),
-                latestRequest is null ? null : ProposalChangeRequestDto.From(latestRequest, previous.RevisionNumber));
+            return await BuildRevisionReviewAsync(draft, token);
         }, token);
+
+    private async Task<ProposalRevisionReviewDto> BuildRevisionReviewAsync(Proposal draft, CancellationToken token)
+    {
+        var previous = await GetRevisionBaseAsync(draft, token);
+        await RequireCurrentIssuedAsync(previous, token, allowRejected: true);
+        var copy = await LoadWorkingCopyAsync(draft, token);
+        var openRequest = await FindOpenRequestAsync(previous.Id, token);
+        var requests = await LoadRequestsAsync(previous.Id, token);
+        var linkedRequest = requests.SingleOrDefault(item => item.Id == draft.ChangeRequestId);
+        var latestRequest = requests.FirstOrDefault();
+        var readiness = await offerService.EvaluateReadinessAsync(copy, token);
+        var totals = readiness.CommercialTotals;
+        var blockers = readiness.BlockingReasons.ToList();
+        if (openRequest is not null && openRequest.Id != draft.ChangeRequestId)
+        {
+            blockers.Add("Link the current open change request to this draft before issuing.");
+        }
+        var commercialBlockers = blockers.Order(StringComparer.Ordinal).ToArray();
+
+        if (!ProposalActions.IsValid(draft, ProposalActions.Today(clock.GetUtcNow())))
+        {
+            blockers.Add("Set Valid Until to today or a later date.");
+        }
+
+        if (string.IsNullOrWhiteSpace(draft.ChangeSummary))
+        {
+            blockers.Add("Save a short change summary before issuing.");
+        }
+
+        var warnings = readiness.Warnings.Order(StringComparer.Ordinal).ToArray();
+        return new ProposalRevisionReviewDto(
+            ReviewVersion(draft, previous, copy, openRequest, warnings), previous.RevisionNumber, previous.Status.ToString(),
+            draft.ValidUntil, draft.PublicNotes, draft.PaymentTerms, draft.ChangeSummary,
+            ExactCommercialTotalsDto.From(
+                totals.ActivitySubtotalBeforeDiscount, totals.ActivityDiscountPercentage,
+                totals.ActivityDiscountAmount, totals.ActivityTotalAfterDiscount,
+                totals.ProductSubtotalBeforeDiscount, totals.ProductDiscountPercentage,
+                totals.ProductDiscountAmount, totals.ProductTotalAfterDiscount, totals.CombinedOfferTotal),
+            blockers.Order(StringComparer.Ordinal).ToArray(), warnings,
+            linkedRequest is null ? null : ProposalChangeRequestDto.From(linkedRequest, previous.RevisionNumber),
+            latestRequest is null ? null : ProposalChangeRequestDto.From(latestRequest, previous.RevisionNumber))
+        {
+            CommercialBlockingReasons = commercialBlockers,
+            Difference = await LoadDifferenceAsync(draft, previous, token, copy, readiness)
+        };
+    }
+
+    public Task<ProposalIssueReviewDto> ReviewIssueAsync(ProposalIssueReviewQuery request, CancellationToken token) =>
+        InFamilyAsync(request.SiteId, request.ProposalId, async () =>
+        {
+            var draft = await LoadProposalAsync(request.SiteId, request.ProposalId, tracked: false, token);
+            return await BuildIssueReviewAsync(draft, token);
+        }, token);
+
+    private async Task<ProposalIssueReviewDto> BuildIssueReviewAsync(Proposal draft, CancellationToken token)
+    {
+        if (draft.Status != ProposalStatus.Draft)
+        {
+            throw new ProposalConflictException("Open a saved proposal draft before reviewing it.");
+        }
+
+        var revision = draft.RevisionNumber > 1 ? await BuildRevisionReviewAsync(draft, token) : null;
+        var readiness = revision is null ? await offerService.GetReadinessAsync(draft.SiteId, draft.SourceOfferId, token) : null;
+        var blockers = revision?.CommercialBlockingReasons.ToList() ?? [];
+        if (!await RecipientHasAccessAsync(draft, token))
+        {
+            blockers.Add("The Proposal recipient no longer has access to this Site.");
+        }
+
+        var review = new ProposalIssueReviewDto(string.Empty,
+            revision is null ? null : ProposalActions.Today(clock.GetUtcNow()),
+            new(draft.ValidUntil, draft.PublicNotes, draft.PaymentTerms, draft.ChangeSummary),
+            draft.RecipientUserId, draft.RecipientDisplayName, draft.RecipientEmail,
+            revision is null ? ExactCommercialTotalsDto.FormatAmount(draft.Total) : revision.CommercialTotals.Total,
+            revision?.Difference?.IsPartial ?? false,
+            blockers.Order(StringComparer.Ordinal).ToArray(),
+            (revision?.Warnings ?? readiness?.Warnings ?? []).Order(StringComparer.Ordinal).ToArray(), revision);
+        var difference = revision?.Difference;
+        var orderedDifference = difference is null ? null : difference with
+        {
+            Positions = difference.Positions.OrderBy(position => position.CurrentId)
+                .ThenBy(position => position.PositionType, StringComparer.Ordinal)
+                .ThenBy(position => position.Kind, StringComparer.Ordinal)
+                .ThenBy(position => position.PreviousName, StringComparer.Ordinal)
+                .ThenBy(position => position.CurrentName, StringComparer.Ordinal)
+                .ThenBy(position => position.PreviousTotal, StringComparer.Ordinal)
+                .ThenBy(position => position.CurrentTotal, StringComparer.Ordinal)
+                .ToArray()
+        };
+        return review with
+        {
+            Version = Application.WorkPlans.PurchaseComparison.Fingerprint(new
+            {
+                draft.Id, draft.RowVersion, SourceVersion = readiness?.ReviewVersion,
+                Review = review with { Revision = revision is null ? null : revision with { Difference = orderedDifference } }
+            })
+        };
+    }
+
+    private Task<bool> RecipientHasAccessAsync(Proposal draft, CancellationToken token) =>
+        dbContext.Sites.AnyAsync(site => site.Id == draft.SiteId &&
+            site.Users.Any(person => person.Id == draft.RecipientUserId), token);
 
     public Task<ClientProposalDetailsDto> RequestChangesAsync(RequestProposalChangesCommand request, CancellationToken token) =>
         InFamilyAsync(request.SiteId, request.ProposalId, async () =>
@@ -326,7 +393,7 @@ internal sealed partial class ProposalService
         var state = $"{draft.Id:N}:{Convert.ToHexString(draft.RowVersion)}:"
             + $"{previous.Id:N}:{Convert.ToHexString(previous.RowVersion)}:"
             + $"{copy.Id:N}:{Convert.ToHexString(copy.RowVersion)}:{request?.Id}\n"
-            + string.Join("\n", warnings);
+            + string.Join("\n", warnings.Order(StringComparer.Ordinal));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(state)));
     }
 }

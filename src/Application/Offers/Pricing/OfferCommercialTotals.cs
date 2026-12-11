@@ -18,15 +18,11 @@ public sealed record OfferCommercialTotalsDto(
     decimal? ProductTotalAfterDiscount,
     decimal? CombinedOfferTotal)
 {
-    internal bool HasManualItems { get; init; }
-
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ExactCommercialTotalsDto? ExactTotals => HasManualItems
-        ? ExactCommercialTotalsDto.From(
+    public ExactCommercialTotalsDto ExactTotals => ExactCommercialTotalsDto.From(
             ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
             ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
-            ProductDiscountAmount, ProductTotalAfterDiscount, CombinedOfferTotal)
-        : null;
+            ProductDiscountAmount, ProductTotalAfterDiscount, CombinedOfferTotal);
 }
 
 public sealed record OfferCommercialTotalsResult(
@@ -206,10 +202,7 @@ public static class OfferCommercialTotals
                 offer.ProductDiscountPercentage,
                 productDiscountAmount,
                 productTotal,
-                combinedTotal)
-            {
-                HasManualItems = offer.ManualItems.Count > 0
-            },
+                combinedTotal),
             discountsValid,
             activityFailed,
             requiredProductFailed,

@@ -25,10 +25,13 @@ export interface ProposalSummary {
   unpricedOptionalItemCount: number;
   canRespond: boolean;
   hasOpenChangeRequest?: boolean;
+  hasPdf?: boolean;
   supersededByRevisionNumber: number | null;
 }
 
 export interface ProposalActivitySection {
+  exactPriceAmount?: string | null;
+  exactCalculatedTotal?: string | null;
   id: string;
   sourceOfferActivitySectionId: string;
   name: string | null;
@@ -52,6 +55,9 @@ export interface ProposalActivity {
 }
 
 export interface ProposalProductLine {
+  exactSelectedPriceAmount?: string | null;
+  exactRequiredTotal?: string | null;
+  exactOptionalTotal?: string | null;
   id: string;
   sourceOfferProductLineId: string;
   productId: string;
@@ -78,7 +84,26 @@ export interface ProposalProductLine {
   sortOrder: number;
 }
 
+export interface ProposalPositionChange {
+  kind: 'Added' | 'Changed' | 'Removed';
+  positionType: string;
+  currentId: string | null;
+  previousName: string | null;
+  currentName: string | null;
+  previousTotal: string | null;
+  currentTotal: string | null;
+}
+
+export interface ProposalRevisionDifference {
+  exactTotal: string | null;
+  exactDelta: string | null;
+  isPartial: boolean;
+  positions: readonly ProposalPositionChange[];
+}
+
 export interface ProposalDetails extends ProposalSummary {
+  initialReviewVersion?: string | null;
+  difference?: ProposalRevisionDifference | null;
   siteNumberId: number;
   siteName: string;
   siteAddress: string;
@@ -150,6 +175,7 @@ export interface ProposalChangeRequest {
 }
 
 export interface ProposalRevisionReview {
+  difference?: ProposalRevisionDifference | null;
   version: string;
   baseRevisionNumber: number;
   baseStatus: ProposalStatus;
@@ -162,4 +188,21 @@ export interface ProposalRevisionReview {
   warnings: readonly string[];
   linkedRequest: ProposalChangeRequest | null;
   latestRequest: ProposalChangeRequest | null;
+}
+
+export type ProposalIssueFields = Pick<UpdateProposalMetadataRequest, 'validUntil' | 'paymentTerms' | 'publicNotes'>
+  & { changeSummary: string | null };
+
+export interface ProposalIssueReview {
+  version: string;
+  minimumValidUntil: string | null;
+  fields: ProposalIssueFields;
+  recipientUserId: string;
+  recipientDisplayName: string;
+  recipientEmail: string;
+  total: string | null;
+  isPartial: boolean;
+  blockingReasons: readonly string[];
+  warnings: readonly string[];
+  revision: ProposalRevisionReview | null;
 }

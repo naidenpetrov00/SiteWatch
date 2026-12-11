@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using Application.SeedWork.Interfaces;
+using Domain.Entities;
 using Application.SeedWork.Security;
 using FluentValidation;
 using MediatR;
@@ -7,7 +9,38 @@ namespace Application.Proposals;
 
 /// <summary>Creates the initial draft Proposal from a finalized Offer.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
-public sealed record CreateProposalCommand(Guid SiteId, Guid OfferId) : IRequest<Guid>;
+public sealed record CreateProposalCommand(Guid SiteId, Guid OfferId, string? RecipientVersion = null,
+    InitialProposalFields? Fields = null) : IRequest<Guid>;
+
+/// <summary>Contains the client-facing fields entered before creating an initial Proposal.</summary>
+public sealed record InitialProposalFields(DateOnly? ValidUntil, string? PublicNotes, string? PaymentTerms)
+{
+    public IEnumerable<string> GetBlockingReasons()
+    {
+        if (!ValidUntil.HasValue) yield return "Set a validity date.";
+        if (PublicNotes?.Length > Proposal.MaxPublicNotesLength) yield return "Public notes must be at most 2,000 characters.";
+        if (PaymentTerms?.Length > Proposal.MaxPaymentTermsLength) yield return "Payment terms must be at most 2,000 characters.";
+    }
+}
+
+/// <summary>Identifies the primary client recipient displayed for confirmation.</summary>
+public sealed record ProposalRecipientReview(string UserId, string DisplayName, string Email, string Version)
+{
+    public static ProposalRecipientReview? From(ApplicationUser? user)
+    {
+        if (user is null) return null;
+        var id = user.Id.Trim();
+        var email = user.Email?.Trim();
+        var name = (user.UserName ?? user.Email ?? user.Id).Trim();
+        if (string.IsNullOrEmpty(email) || email.Length > 256 || id.Length is 0 or > 450
+            || name.Length is 0 or > 450)
+        {
+            return null;
+        }
+
+        return new(id, name, email, WorkPlans.PurchaseComparison.Fingerprint(new { id, name, email }));
+    }
+}
 
 /// <summary>Updates the only editable metadata on a draft Proposal.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
@@ -21,7 +54,15 @@ public sealed record UpdateProposalMetadataCommand(
 
 /// <summary>Issues a draft Proposal and creates its immutable PDF.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
-public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId, string? ReviewVersion = null) : IRequest;
+public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId, string? ReviewVersion = null,
+    ProposalIssueFields? Fields = null) : IRequest;
+
+/// <summary>Replaces all editable review fields when issuing a proposal.</summary>
+public sealed record ProposalIssueFields(
+    [property: JsonRequired] DateOnly? ValidUntil,
+    [property: JsonRequired] string? PublicNotes,
+    [property: JsonRequired] string? PaymentTerms,
+    [property: JsonRequired] string? ChangeSummary);
 
 /// <summary>Loads a Proposal snapshot for Dashboard administration.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
@@ -104,6 +145,7 @@ public sealed class IssueProposalValidator : AbstractValidator<IssueProposalComm
     {
         RuleFor(command => command.SiteId).NotEmpty();
         RuleFor(command => command.ProposalId).NotEmpty();
+        RuleFor(command => command.ReviewVersion).NotEmpty().When(command => command.Fields is not null);
     }
 }
 
@@ -140,7 +182,7 @@ public sealed class ProposalRequestHandler(IProposalService proposalService) :
     public Task<Guid> Handle(
         CreateProposalCommand request,
         CancellationToken cancellationToken) =>
-        proposalService.CreateAsync(request.SiteId, request.OfferId, cancellationToken);
+        proposalService.CreateAsync(request, cancellationToken);
 
     public Task Handle(
         UpdateProposalMetadataCommand request,

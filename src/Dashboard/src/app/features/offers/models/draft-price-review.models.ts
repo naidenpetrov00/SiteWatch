@@ -15,6 +15,7 @@ export interface DraftPriceOption {
   unitPrice: string;
   basis: string;
   purchaseCost: string;
+  requiredPurchaseCost: string | null;
   commercialTotal: string;
   canSellFractionalMetres: boolean;
 }
@@ -23,6 +24,11 @@ export interface DraftPricingRow {
   lineId: string;
   name: string;
   quantity: number;
+  requiredQuantity: number;
+  optionalQuantity: number;
+  quantityUnit: string;
+  currentRetailerId: string | null;
+  currentObservationId: string | null;
   currentRetailer: string | null;
   currentPrice: string | null;
   currentBasis: string | null;
@@ -48,6 +54,6 @@ export interface DraftPricingReview {
     cost: string;
   }[];
   unestimatedLineIds: readonly string[];
-  coverage: readonly { retailerId: string; retailerName: string; missingLineIds: readonly string[] }[];
+  coverage: readonly { retailerId: string; retailerName: string; missingLineIds: readonly string[]; completePurchaseCost: string | null }[];
   rows: readonly DraftPricingRow[];
 }

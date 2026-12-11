@@ -1,68 +1,68 @@
 <section aria-label="Execution">
-  <p>Assignee · {{ plan().assigneeName || 'Unassigned' }}</p>
-  @if (plan().startedAt; as startedAt) {
-    <p>Started {{ startedAt | date: 'medium' }}</p>
-  }
-  @if (isAdmin()) {
-    <div class="controls">
-      <label>Find an assignee <input [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="searchAssignee()" /></label>
-      <button mat-stroked-button type="button" [disabled]="!search().trim()" (click)="searchAssignee()">Search</button>
-      @if (candidates().length) {
-        <label>Assignee
-          <select [ngModel]="assignee()" (ngModelChange)="assignee.set($event)">
-            <option value="">Select an assignee</option>
-            @for (candidate of candidates(); track candidate.id) {
-              <option [value]="candidate.id">{{ candidate.displayName }} · {{ candidate.email }}</option>
-            }
-          </select>
-        </label>
-        <button mat-flat-button type="button" [disabled]="busy() || !assignee()" (click)="assign()">Assign</button>
+  <header class="section-toolbar">
+    <div>
+      <small>Assigned to</small>
+      <strong>{{ plan().assigneeName || 'Unassigned' }}</strong>
+      @if (plan().startedAt; as startedAt) {
+        <small>Started {{ startedAt | date: 'medium' }}</small>
       }
     </div>
-  }
-  @if (plan().canStart) {
-    <button mat-flat-button type="button" [disabled]="busy()" (click)="start()">Start Work</button>
-  }
-  @if (error()) { <p role="alert">{{ error() }}</p> }
+    <div>
+      <small>Activities completed</small>
+      <strong>{{ completed() }} of {{ plan().activities.length }}</strong>
+    </div>
+    <div class="toolbar-actions">
+      @if (isAdmin()) {
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="openAssignee()">Change assignee</button>
+      }
+      @if (plan().canStart) {
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="start()">Start Work</button>
+      }
+    </div>
+  </header>
+  @if (error() && !assigning() && !editor()) { <p role="alert">{{ error() }}</p> }
   @if (feedback()) { <p role="status">{{ feedback() }}</p> }
 
-  <div class="table-wrap">
+  <div class="controls">
+    <h3 tabindex="-1" data-restore-focus>Activities</h3>
+    <label>Search activities <input type="search" [ngModel]="activitySearch()" (ngModelChange)="activitySearch.set($event)" /></label>
+  </div>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Execution progress">
     <table>
-      <thead><tr><th>Activity</th><th>Agreed Quantity</th><th>Progress</th><th>Note</th><th></th></tr></thead>
+      <thead><tr><th>Activity</th><th>Agreed Quantity</th><th>Progress</th><th>Latest Note</th><th>Action</th></tr></thead>
       <tbody>
-        @for (row of plan().activities; track row.id) {
+        @for (row of visibleActivities(); track row.id) {
           <tr>
-            <th scope="row">{{ row.name }}@if (row.section) { <small>{{ row.section }}</small> }
-              @if (row.pendingRemoval) { <small>Pending removal</small> }
-              @if (row.addedBySupplementId && isAdmin()) {
-                <small><a [href]="'#supplement-' + row.addedBySupplementId">Added by Supplement</a></small>
+            <th scope="row">
+              {{ row.name }}
+              @if (row.section) { <small>{{ row.section }}</small> }
+              @if (row.pendingRemoval) { <small class="attention">Pending removal</small> }
+              @if (row.addedBySupplementId; as supplementId) {
+                @if (isAdmin()) {
+                  <button class="text-action" type="button" (click)="supplementSelected.emit(supplementId)">Added by Supplement</button>
+                } @else { <small>Added by Supplement</small> }
               }
             </th>
             <td>{{ row.quantity | number: '1.0-8' }} {{ row.unit }}</td>
-            @if (plan().canUpdateProgress) {
-              <td><input type="number" min="0" max="100" step="1" [disabled]="busy()" [attr.aria-label]="'Progress for ' + row.name" [ngModel]="values(row).percent" (ngModelChange)="edit(row, { percent: $event })" />%</td>
-              <td>
-                <input maxlength="1000" [disabled]="busy()" [attr.aria-label]="'Note for ' + row.name" [ngModel]="values(row).note" (ngModelChange)="edit(row, { note: $event })" />
-                @if (hasConflict(row)) {
-                  <small role="status">Saved progress changed to {{ row.percent }}%. Saved note: {{ row.note || 'None' }}</small>
-                }
-              </td>
-              <td>
-                <button mat-stroked-button type="button" [disabled]="busy() || !edits().has(row.id)" (click)="progress(row)">Save</button>
-                @if (edits().has(row.id)) {
-                  <button mat-button type="button" [disabled]="busy()" (click)="discardEdit(row.id)">Discard Edit</button>
-                }
-              </td>
-            } @else {
-              <td>{{ row.percent }}%</td><td>{{ row.note }}</td><td></td>
-            }
+            <td>
+              <progress max="100" [value]="row.percent" [attr.aria-label]="'Progress for ' + row.name"></progress>
+              <span>{{ row.percent }}%</span>
+            </td>
+            <td class="work-note">{{ row.note || '—' }}</td>
+            <td>
+              @if (plan().canUpdateProgress) {
+                <button mat-stroked-button type="button" [disabled]="busy()"
+                  [attr.aria-label]="'Update progress for ' + row.name" (click)="openProgress(row)">Update progress</button>
+              }
+            </td>
           </tr>
         } @empty {
-          <tr><td colspan="5">No Active Work</td></tr>
+          <tr><td colspan="5">{{ plan().activities.length ? 'No matching activities.' : 'No Active Work' }}</td></tr>
         }
       </tbody>
     </table>
   </div>
+
   @if (plan().removedActivities.length) {
     <details>
       <summary>Removed Activities</summary>
@@ -71,8 +71,8 @@
           <li>{{ row.name }}{{ row.section ? ' · ' + row.section : '' }} · {{ row.percent }}%
             @if (row.note) { · {{ row.note }} }
             @if (row.updatedAt) { · {{ row.updatedAt | date: 'medium' }} }
-            @if (isAdmin()) {
-              · <a [href]="'#supplement-' + row.removedBySupplementId">Removed by Supplement</a>
+            @if (isAdmin() && row.removedBySupplementId; as supplementId) {
+              · <button class="text-action" type="button" (click)="supplementSelected.emit(supplementId)">Removed by Supplement</button>
             } @else { · Removed by Supplement }
           </li>
         }
@@ -80,3 +80,56 @@
     </details>
   }
 </section>
+
+@if (assigning()) {
+  <app-work-plan-dialog heading="Change assignee" [busy]="busy()" (closed)="assigning.set(false)">
+    <form (ngSubmit)="assign()">
+      <label class="stacked">Search team members
+        <input data-dialog-focus type="search" name="assigneeSearch" [ngModel]="search()" (ngModelChange)="searchAssignee($event)" />
+      </label>
+      @if (searching()) { <p role="status">Searching…</p> }
+      @if (searchError()) {
+        <p role="alert">{{ searchError() }}</p>
+        <button mat-button type="button" (click)="searchAssignee(search())">Retry search</button>
+      } @else if (candidates().length) {
+        <fieldset>
+          <legend>Assignee</legend>
+          @for (candidate of candidates(); track candidate.id) {
+            <label class="picker-option">
+              <input type="radio" name="assignee" [value]="candidate.id" [ngModel]="assignee()" (ngModelChange)="assignee.set($event)" />
+              <span>{{ candidate.displayName }} @if (candidate.email) { <small>{{ candidate.email }}</small> }</span>
+            </label>
+          }
+        </fieldset>
+      } @else if (search().trim() && !searching()) { <p>No matching team members.</p> }
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <div class="controls"><button mat-flat-button type="submit" [disabled]="busy() || !assignee()">Assign</button></div>
+    </form>
+  </app-work-plan-dialog>
+}
+
+@if (editor(); as edit) {
+  <app-work-plan-dialog [heading]="'Update progress · ' + edit.original.name" [busy]="busy()" [dirty]="progressDirty()"
+    (closed)="editor.set(null)" (saved)="saveProgress()">
+    <form (ngSubmit)="saveProgress()">
+      @if (conflictMessage(); as message) {
+        <p role="alert">{{ message }}</p>
+        @if (currentActivity(); as current) {
+          <button mat-button type="button" [disabled]="busy()" (click)="useLatestProgress(current)">Keep my changes on the latest version</button>
+        }
+      }
+      <label class="stacked">Progress (%)
+        <input data-dialog-focus name="percent" type="number" min="0" max="100" step="1" [disabled]="busy()"
+          [ngModel]="edit.percent" (ngModelChange)="updateEditor({ percent: $event })" />
+      </label>
+      <label class="stacked">Note
+        <textarea name="note" rows="3" maxlength="1000" [disabled]="busy()"
+          [ngModel]="edit.note" (ngModelChange)="updateEditor({ note: $event })"></textarea>
+      </label>
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <div class="controls">
+        <button mat-flat-button type="submit" [disabled]="busy() || !currentActivity() || !!conflictMessage()">Save</button>
+      </div>
+    </form>
+  </app-work-plan-dialog>
+}

@@ -1,14 +1,4 @@
-<section class="offer-selected" aria-labelledby="offer-selected-heading">
-  <div class="offer-selected__heading">
-    <div>
-      <p class="offer-selected__eyebrow">Selected Activities</p>
-      <h2 id="offer-selected-heading">Sections &amp; Product Requirements</h2>
-    </div>
-    @if (!editable()) {
-      <p class="offer-selected__readonly">Saved snapshot · read-only</p>
-    }
-  </div>
-
+<section class="offer-selected" aria-label="Catalogue activities in this offer">
   @if (feedbackMessage()) {
     <p class="offer-selected__feedback offer-selected__feedback--success" aria-live="polite">
       {{ feedbackMessage() }}
@@ -28,7 +18,17 @@
   } @else {
     <div class="offer-selected__list">
       @for (activity of activities(); track activity.id) {
-        <article class="offer-selected__activity">
+        <details class="offer-selected__activity" [id]="'activity-' + activity.id">
+          <summary class="offer-selected__row">
+            <strong>{{ activity.name }}</strong>
+            <span>
+              @for (section of activity.sections; track section.id) {
+                <small [class.changed]="changedRows().has(section.id)">{{ formatQuantity(section.requestedMeasurement) }} {{ measurementUnit(section.measurementUnit) }}
+                  · {{ formatCurrency(section.priceTotal) }} @if (changedRows().has(section.id)) { · Changed }</small>
+              }
+            </span>
+            <span>{{ editable() ? 'Edit details' : 'View details' }}</span>
+          </summary>
           <header>
             <div>
               <span class="offer-selected__number">Activity #{{ activity.activityNumberId }}</span>
@@ -59,7 +59,7 @@
             <form [formGroup]="formFor(activity.id)">
               <div class="offer-selected__sections">
                 @for (section of activity.sections; track section.id; let index = $index) {
-                  <section class="offer-selected__section">
+                  <section [id]="'activity-section-' + section.id" class="offer-selected__section">
                     <div class="offer-selected__section-overview">
                       <div class="offer-selected__section-copy">
                         <strong>{{ section.name || 'Measurement' }}</strong>
@@ -204,7 +204,7 @@
                                   mat-stroked-button
                                   type="button"
                                   [disabled]="!canChangeProduct(requirement)"
-                                  (click)="openProductSelection(requirement)"
+                                  (click)="productRequested.emit(requirement.id)"
                                 >
                                   Replace Product
                                 </button>
@@ -230,7 +230,7 @@
                                 color="primary"
                                 type="button"
                                 [disabled]="!canChangeProduct(requirement)"
-                                (click)="openProductSelection(requirement)"
+                                (click)="productRequested.emit(requirement.id)"
                               >
                                 Select Product
                               </button>
@@ -248,22 +248,9 @@
               </div>
 
               <div class="offer-selected__actions">
-                <button
-                  mat-stroked-button
-                  type="button"
-                  [disabled]="formFor(activity.id).controls.measurements.invalid || isMutating()"
-                  (click)="saveMeasurements(activity)"
-                >
-                  {{ offersService.updateMeasurementsMutation.isPending() ? 'Saving…' : 'Save Measurements' }}
-                </button>
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="button"
-                  [disabled]="formFor(activity.id).controls.pricing.invalid || isMutating()"
-                  (click)="savePricing(activity)"
-                >
-                  {{ offersService.updateActivityPricingMutation.isPending() ? 'Saving…' : 'Save Activity Pricing' }}
+                <button mat-flat-button type="button" [disabled]="formFor(activity.id).invalid || isMutating()"
+                  (click)="saveActivity(activity)">
+                  {{ savingActivity() ? 'Saving…' : 'Save Activity' }}
                 </button>
               </div>
             </form>
@@ -332,7 +319,7 @@
               }
             </div>
           }
-        </article>
+        </details>
       }
     </div>
   }

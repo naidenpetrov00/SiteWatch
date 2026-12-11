@@ -54,7 +54,10 @@ public sealed record OfferFinalizationReadinessDto(
     int UnfinishedOnlinePriceCollectionRunCount,
     bool CanFinalize,
     IReadOnlyList<string> BlockingReasons,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    public string? ReviewVersion { get; init; }
+}
 
 public static class OfferFinalizationReadiness
 {

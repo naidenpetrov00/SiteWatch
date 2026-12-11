@@ -14,16 +14,17 @@
       }
     </div>
 
-    <button
-      mat-icon-button
-      type="button"
-      class="dialog-shell__close-button"
-      [attr.aria-label]="resolvedCloseAriaLabel()"
-      [disabled]="closeDisabled()"
-      mat-dialog-close
-    >
-      <mat-icon>close</mat-icon>
-    </button>
+    @if (closeAction(); as requestClose) {
+      <button mat-icon-button type="button" class="dialog-shell__close-button"
+        [attr.aria-label]="resolvedCloseAriaLabel()" [disabled]="closeDisabled()" (click)="requestClose()">
+        <mat-icon>close</mat-icon>
+      </button>
+    } @else {
+      <button mat-icon-button type="button" class="dialog-shell__close-button"
+        [attr.aria-label]="resolvedCloseAriaLabel()" [disabled]="closeDisabled()" mat-dialog-close>
+        <mat-icon>close</mat-icon>
+      </button>
+    }
   </header>
 
   <div class="dialog-shell__body">

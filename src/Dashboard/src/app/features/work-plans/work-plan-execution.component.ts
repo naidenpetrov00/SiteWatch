@@ -1,13 +1,15 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 
 import { getOfferError } from '../offers/utils/offer-error';
+import { DashboardSitesService } from '../sites/services/dashboard-sites.service';
 import { DashboardUserLookup } from '../users/models/dashboard-user-lookup.model';
 import { DashboardUsersService } from '../users/services/dashboard-users.service';
 import { WorkActivity, WorkPlanDetails } from './work-plan.models';
+import { WorkPlanDialogComponent } from './work-plan-dialog.component';
 import { WorkPlansService } from './work-plans.service';
 
 interface ProgressEdit {
@@ -18,99 +20,151 @@ interface ProgressEdit {
 
 @Component({
   selector: 'app-work-plan-execution',
-  imports: [FormsModule, DatePipe, DecimalPipe, MatButtonModule],
+  imports: [FormsModule, DatePipe, DecimalPipe, MatButtonModule, WorkPlanDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './work-plan-execution.component.html',
-  styleUrl: './work-plan-controls.css'
+  styleUrl: './work-plan-controls.css',
+  styles: `
+    table { min-inline-size: 41rem; }
+    th[scope="row"] { width: 31%; }
+    progress { inline-size: 5rem; margin-inline-end: .4rem; accent-color: var(--mat-sys-primary); }
+    .work-note { white-space: pre-wrap; }
+    .picker-option { display: flex; padding: .5rem; gap: .75rem; align-items: start; }
+  `
 })
 export class WorkPlanExecutionComponent {
   private readonly service = inject(WorkPlansService);
   private readonly users = inject(DashboardUsersService);
+  private readonly sites = inject(DashboardSitesService);
   readonly plan = input.required<WorkPlanDetails>();
   readonly isAdmin = input.required<boolean>();
+  readonly supplementSelected = output<string>();
+  readonly activitySearch = signal('');
+  readonly completed = computed(() => this.plan().activities.filter(row => row.percent === 100).length);
+  readonly visibleActivities = computed(() => {
+    const term = this.activitySearch().trim().toLowerCase();
+    return this.plan().activities.filter(row => [row.name, row.section, row.note]
+      .some(value => value?.toLowerCase().includes(term)));
+  });
+  readonly assigning = signal(false);
   readonly search = signal('');
+  readonly searching = signal(false);
+  readonly searchError = signal('');
   readonly candidates = signal<readonly DashboardUserLookup[]>([]);
   readonly assignee = signal('');
   readonly feedback = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
-  readonly edits = signal<ReadonlyMap<string, ProgressEdit>>(new Map());
+  readonly editor = signal<ProgressEdit | null>(null);
+  readonly currentActivity = computed(() => this.plan().activities.find(row => row.id === this.editor()?.original.id));
+  readonly progressDirty = computed(() => {
+    const edit = this.editor();
+    return !!edit && (edit.percent !== edit.original.percent || edit.note !== (edit.original.note ?? ''));
+  });
+  readonly conflictMessage = computed(() => {
+    const original = this.editor()?.original;
+    const current = this.currentActivity();
+    if (!original) return '';
+    if (!current) return 'This activity was removed from the Work Plan.';
+    return original.updatedAt !== current.updatedAt || original.percent !== current.percent || original.note !== current.note
+      ? `Saved progress changed to ${current.percent}%. Saved note: ${current.note || 'None'}.`
+      : '';
+  });
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  private searchRevision = 0;
 
-  async searchAssignee(): Promise<void> {
-    const term = this.search().trim();
-    this.assignee.set('');
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.searchTimer);
+      this.searchRevision++;
+    });
+  }
+
+  openAssignee(): void {
     this.error.set('');
+    this.searchAssignee('');
+    this.assigning.set(true);
+  }
+
+  searchAssignee(value: string): void {
+    this.search.set(value);
+    this.assignee.set('');
+    this.searchError.set('');
+    this.candidates.set([]);
+    clearTimeout(this.searchTimer);
+    const revision = ++this.searchRevision;
+    const term = value.trim();
+    this.searching.set(!!term);
+    if (term) this.searchTimer = setTimeout(() => void this.findAssignees(term, revision), 250);
+  }
+
+  private async findAssignees(term: string, revision: number): Promise<void> {
     try {
-      const results = await this.users.searchUsersByRoles(term, ['Administrator', 'Worker']);
-      if (this.search().trim() === term) {
-        this.candidates.set(results);
-      }
+      const [site, admins, workers] = await Promise.all([
+        this.sites.getSiteById(this.plan().summary.siteId),
+        this.users.searchUsers(term, 'Administrator'),
+        this.users.searchWorkers(term)
+      ]);
+      if (revision !== this.searchRevision) return;
+      const memberIds = new Set((site.accessUsers ?? []).map(member => member.id));
+      const eligible = workers.filter(worker => memberIds.has(worker.id) || worker.id === site.managerId);
+      this.candidates.set([...new Map([...admins, ...eligible].map(user => [user.id, user])).values()]);
     } catch (error) {
-      this.error.set(getOfferError(error, 'Users could not be loaded.'));
+      if (revision === this.searchRevision) this.searchError.set(getOfferError(error, 'Team members could not be loaded.'));
+    } finally {
+      if (revision === this.searchRevision) this.searching.set(false);
     }
   }
 
   async assign(): Promise<void> {
-    const plan = this.plan();
-    await this.save(() => this.service.assign(plan.summary.siteId, plan.summary.proposalId,
-      plan.version, this.assignee()), 'Assignee updated.');
+    if (!this.assignee()) return;
+    const { summary, version } = this.plan();
+    if (await this.save(() => this.service.assign(summary.siteId, summary.proposalId, version, this.assignee()), 'Assignee updated.')) {
+      this.assigning.set(false);
+    }
   }
 
   async start(): Promise<void> {
-    const plan = this.plan();
-    await this.save(() => this.service.start(plan.summary.siteId, plan.summary.proposalId,
-      plan.version), 'Work started.');
+    const { summary, version } = this.plan();
+    await this.save(() => this.service.start(summary.siteId, summary.proposalId, version), 'Work started.');
   }
 
-  edit(row: WorkActivity, update: Partial<{ percent: number | null; note: string }>): void {
-    this.edits.update(edits => new Map(edits).set(row.id, { ...this.values(row), ...update }));
+  openProgress(row: WorkActivity): void {
+    this.error.set('');
+    this.editor.set({ original: row, percent: row.percent, note: row.note ?? '' });
   }
 
-  values(row: WorkActivity): ProgressEdit {
-    return this.edits().get(row.id) ?? { original: row, percent: row.percent, note: row.note ?? '' };
+  updateEditor(update: Partial<Pick<ProgressEdit, 'percent' | 'note'>>): void {
+    this.editor.update(edit => edit && { ...edit, ...update });
   }
 
-  hasConflict(row: WorkActivity): boolean {
-    const original = this.edits().get(row.id)?.original;
-    return original !== undefined && (original.updatedAt !== row.updatedAt
-      || original.percent !== row.percent || original.note !== row.note);
+  useLatestProgress(row: WorkActivity): void {
+    this.error.set('');
+    this.editor.update(edit => edit && { ...edit, original: row });
   }
 
-  discardEdit(rowId: string): void {
-    this.edits.update(edits => {
-      const remaining = new Map(edits);
-      remaining.delete(rowId);
-      return remaining;
-    });
-  }
-
-  async progress(row: WorkActivity): Promise<void> {
-    const values = this.values(row);
-    const plan = this.plan();
-    if (values.percent === null || !Number.isInteger(values.percent) || values.percent < 0 || values.percent > 100) {
+  async saveProgress(): Promise<void> {
+    const edit = this.editor();
+    if (!edit || !this.currentActivity() || this.conflictMessage()) return;
+    if (edit.percent === null || !Number.isInteger(edit.percent) || edit.percent < 0 || edit.percent > 100) {
       this.error.set('Enter a whole percentage from 0 to 100.');
       return;
     }
-
+    const { summary } = this.plan();
     const update = {
-      expectedPercent: values.original.percent,
-      expectedNote: values.original.note,
-      expectedUpdatedAt: values.original.updatedAt,
-      percent: values.percent,
-      note: values.note
+      expectedPercent: edit.original.percent,
+      expectedNote: edit.original.note,
+      expectedUpdatedAt: edit.original.updatedAt,
+      percent: edit.percent,
+      note: edit.note
     };
-    const saved = await this.save(() => this.service.progress(plan.summary.siteId, plan.summary.proposalId,
-      row.id, update), 'Progress saved.');
-    if (saved) {
-      this.discardEdit(row.id);
+    if (await this.save(() => this.service.progress(summary.siteId, summary.proposalId, edit.original.id, update), 'Progress saved.')) {
+      this.editor.set(null);
     }
   }
 
   private async save(action: () => Promise<void>, message: string): Promise<boolean> {
-    if (this.busy()) {
-      return false;
-    }
-
+    if (this.busy()) return false;
     this.error.set('');
     this.feedback.set('');
     this.busy.set(true);
@@ -121,9 +175,7 @@ export class WorkPlanExecutionComponent {
       return true;
     } catch (error) {
       this.error.set(getOfferError(error, 'The execution update could not be saved.'));
-      if (error instanceof HttpErrorResponse && error.status === 409) {
-        await this.service.refresh();
-      }
+      if (error instanceof HttpErrorResponse && error.status === 409) await this.service.refresh();
       return false;
     } finally {
       this.busy.set(false);

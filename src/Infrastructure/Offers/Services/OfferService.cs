@@ -3,6 +3,9 @@ using Application.Offers;
 using Application.Offers.Commands;
 using Application.Offers.Finalization;
 using Application.Offers.Queries;
+using Application.Offers.Pricing;
+using Application.Proposals;
+using Application.WorkPlans;
 using Application.Products.Queries;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Models;
@@ -451,23 +454,49 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             offerId,
             tracked: false,
             cancellationToken: cancellationToken);
-        return await EvaluateReadinessAsync(offer, cancellationToken);
+        var readiness = await EvaluateReadinessAsync(offer, cancellationToken);
+        return readiness with { ReviewVersion = ReadinessVersion(offer, readiness) };
     }
 
-    public Task FinalizeAsync(
-        Guid siteId,
-        Guid offerId,
-        CancellationToken cancellationToken) =>
+    public async Task<InitialProposalReviewDto> ReviewInitialProposalAsync(
+        InitialProposalReviewQuery request, CancellationToken token)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+        var offer = await LoadFinalizationOfferAsync(request.SiteId, request.OfferId, tracked: false, token);
+        EnsureOrdinaryOffer(offer);
+        var readiness = await EvaluateReadinessAsync(offer, token);
+        var review = await BuildInitialReviewAsync(offer, readiness, request.Fields, token);
+        await transaction.CommitAsync(token);
+        return review;
+    }
+
+    public Task FinalizeAsync(Guid siteId, Guid offerId, CancellationToken cancellationToken) =>
+        FinalizeAsync(new FinalizeOfferCommand(siteId, offerId), cancellationToken);
+
+    public Task FinalizeAsync(FinalizeOfferCommand request, CancellationToken cancellationToken) =>
         ExecuteMutationAsync(
             async () =>
             {
-                var offer = await LoadFinalizationOfferAsync(
-                    siteId,
-                    offerId,
-                    tracked: true,
-                    cancellationToken: cancellationToken);
+                var offer = await LoadFinalizationOfferAsync(request.SiteId, request.OfferId, true, cancellationToken);
                 EnsureOrdinaryOffer(offer);
                 var readiness = await EvaluateReadinessAsync(offer, cancellationToken);
+                if (request.ProposalFields is { } fields)
+                {
+                    var review = await BuildInitialReviewAsync(offer, readiness, fields, cancellationToken);
+                    if (review.BlockingReasons.Count > 0)
+                    {
+                        throw new OfferConflictException(string.Join(" ", review.BlockingReasons));
+                    }
+                    if (request.ReviewVersion != review.Version)
+                    {
+                        throw new OfferConflictException("The offer, recipient or review fields changed. Review them again before finalizing.");
+                    }
+                }
+                else if (request.ReviewVersion is not null && request.ReviewVersion != ReadinessVersion(offer, readiness))
+                {
+                    throw new OfferConflictException("The offer changed. Review it again before finalizing.");
+                }
+
                 if (!readiness.CanFinalize)
                 {
                     throw new OfferConflictException(
@@ -482,6 +511,41 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
             },
             "The Offer could not be finalized because it changed.",
             cancellationToken);
+
+    private async Task<InitialProposalReviewDto> BuildInitialReviewAsync(
+        Offer offer, OfferFinalizationReadinessDto readiness, InitialProposalFields fields, CancellationToken token)
+    {
+        var recipient = ProposalRecipientReview.From(offer.Site.PrimaryClientUser);
+        if (recipient is not null && !await dbContext.Sites.AnyAsync(
+                site => site.Id == offer.SiteId && site.Users.Any(person => person.Id == recipient.UserId), token))
+        {
+            recipient = null;
+        }
+        var blockers = offer.Status == OfferStatus.Finalized ? new List<string>() : readiness.BlockingReasons.ToList();
+        if (offer.Status == OfferStatus.Archived) blockers.Add("This offer is archived.");
+        if (recipient is null) blockers.Add("Set a valid primary client recipient in Site settings.");
+        blockers.AddRange(fields.GetBlockingReasons());
+
+        var version = PurchaseComparison.Fingerprint(new
+        {
+            Offer = ReadinessVersion(offer, readiness),
+            Recipient = recipient?.Version,
+            Fields = fields
+        });
+        return new(version, readiness, recipient, blockers);
+    }
+
+    private static string ReadinessVersion(Offer offer, OfferFinalizationReadinessDto readiness) =>
+        PurchaseComparison.Fingerprint(new
+        {
+            offer.Id,
+            offer.RowVersion,
+            readiness.CommercialTotals,
+            readiness.RequiredPricingComplete,
+            readiness.OptionalPricingComplete,
+            Warnings = readiness.Warnings.Order(StringComparer.Ordinal).ToArray(),
+            Blockers = readiness.BlockingReasons.Order(StringComparer.Ordinal).ToArray()
+        });
 
     public async Task<OfferDetailsDto> GetByIdAsync(
         Guid siteId,
@@ -639,10 +703,69 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
                 query => query,
                 cancellationToken);
 
-        return new PagedResult<OfferSummaryDto>(
-            result.Items.Select(OfferSummaryDto.From).ToList(),
-            result.FilteredCount,
-            result.TotalCount);
+        var offerIds = result.Items.Select(offer => offer.Id).ToArray();
+        if (offerIds.Length == 0)
+        {
+            return new PagedResult<OfferSummaryDto>([], result.FilteredCount, result.TotalCount);
+        }
+
+        var family = await (
+            from root in dbContext.Proposals.AsNoTracking()
+            where root.SiteId == request.SiteId && root.RevisionNumber == 1 && offerIds.Contains(root.SourceOfferId)
+            join revision in dbContext.Proposals.AsNoTracking()
+                on new { root.SiteId, root.NumberId } equals new { revision.SiteId, revision.NumberId }
+            where revision.Status != ProposalStatus.Discarded
+            select new
+            {
+                OfferId = root.SourceOfferId, revision.Id, revision.RevisionNumber, revision.Status,
+                revision.IssuedAt, revision.Total, revision.CurrencyCode, revision.SourceOfferId, revision.PreviousProposalId,
+                HasOpenRequest = dbContext.ProposalChangeRequests.Any(change =>
+                    change.ProposalId == revision.Id && change.Status == ProposalChangeRequestStatus.Open)
+            }).ToListAsync(cancellationToken);
+        var families = family.ToLookup(revision => revision.OfferId);
+        var estimateIds = offerIds.Where(id => !families.Contains(id)).ToArray();
+        var offersForEstimates = estimateIds.Length == 0
+            ? new Dictionary<Guid, Offer>()
+            : await dbContext.Offers.AsNoTrackingWithIdentityResolution()
+                .Where(offer => estimateIds.Contains(offer.Id))
+                .Include(offer => offer.Activities).ThenInclude(activity => activity.Sections)
+                    .ThenInclude(section => section.ProductRequirements)
+                .Include(offer => offer.ProductLines).ThenInclude(line => line.PriceSelection)
+                .Include(offer => offer.ManualItems)
+                .AsSplitQuery().ToDictionaryAsync(offer => offer.Id, cancellationToken);
+
+        var rows = result.Items.Select(offer =>
+        {
+            var revisions = families[offer.Id];
+            var current = revisions.Where(revision => revision.IssuedAt.HasValue)
+                .MaxBy(revision => revision.RevisionNumber)
+                ?? revisions.SingleOrDefault(revision => revision.RevisionNumber == 1);
+            var row = OfferSummaryDto.From(offer);
+            if (current is not null)
+            {
+                var draft = revisions.SingleOrDefault(revision => revision.RevisionNumber > 1 && revision.Status == ProposalStatus.Draft);
+                return row with
+                {
+                    ExactAmount = ExactCommercialTotalsDto.FormatAmount(current.Total),
+                    CurrencyCode = current.CurrencyCode,
+                    CurrentProposalId = current.Id,
+                    CurrentProposalStatus = current.Status.ToString(),
+                    HasOpenChangeRequest = current.HasOpenRequest,
+                    ActiveRevisionDraftId = draft?.Id,
+                    ActiveRevisionOfferId = draft?.PreviousProposalId is not null ? draft.SourceOfferId : null
+                };
+            }
+
+            if (!offersForEstimates.TryGetValue(offer.Id, out var savedOffer)) return row;
+            var readiness = OfferFinalizationReadiness.Evaluate(savedOffer, new HashSet<Guid>(), 0);
+            return row with
+            {
+                ExactAmount = ExactCommercialTotalsDto.FormatAmount(readiness.CommercialTotals.CombinedOfferTotal),
+                IsPartialAmount = !readiness.RequiredPricingComplete || !readiness.OptionalPricingComplete
+                    || !readiness.CommercialTotals.ActivityPricingComplete || !readiness.CommercialTotals.ProductPricingComplete
+            };
+        }).ToList();
+        return new PagedResult<OfferSummaryDto>(rows, result.FilteredCount, result.TotalCount);
     }
 
     private static void EnsureOrdinaryOffer(Offer offer)
@@ -660,7 +783,7 @@ public sealed class OfferService(ApplicationDbContext dbContext, IUser user) : I
         CancellationToken cancellationToken)
     {
         var query = dbContext.Offers
-            .Include(offer => offer.Site)
+            .Include(offer => offer.Site).ThenInclude(site => site.PrimaryClientUser)
             .Include(offer => offer.RetailerComparisons)
             .Include(offer => offer.Activities)
             .ThenInclude(activity => activity.Sections)

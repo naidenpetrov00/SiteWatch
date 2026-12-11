@@ -65,11 +65,11 @@
       (optionSelected)="onOptionSelected($event)"
     >
       @if (loading()) {
-        <mat-option disabled>Loading Product candidates…</mat-option>
+        <mat-option class="sw-picker-message" disabled>Loading Product candidates…</mat-option>
       } @else if (lookupError()) {
-        <mat-option disabled>Product candidates could not be loaded.</mat-option>
+        <mat-option class="sw-picker-message sw-picker-message--error" disabled>Product candidates could not be loaded.</mat-option>
       } @else if (hasLoaded() && results().length === 0) {
-        <mat-option disabled>No matching active Products found.</mat-option>
+        <mat-option class="sw-picker-message" disabled>No matching active Products found.</mat-option>
       } @else {
         @for (product of results(); track product.id) {
           <mat-option [value]="product">

@@ -22,8 +22,8 @@ import { TerritorialStructureService } from './territorial-structure.service';
         <mat-icon aria-hidden="true">open_in_new</mat-icon>
       </a>
       <mat-autocomplete #autocomplete="matAutocomplete" [displayWith]="display" [requireSelection]="true" [autoActiveFirstOption]="true" (optionSelected)="select($event)">
-        @if (loading()) { <mat-option disabled>Loading…</mat-option> }
-        @else if (results().length === 0) { <mat-option disabled>No matching entries.</mat-option> }
+        @if (loading()) { <mat-option class="sw-picker-message" disabled>Loading…</mat-option> }
+        @else if (results().length === 0) { <mat-option class="sw-picker-message" disabled>No matching entries.</mat-option> }
         @else { @for (entry of results(); track entry.id) { <mat-option [value]="entry" [disabled]="!entry.isActive && entry.id !== value">{{ entry.name }}@if (!entry.isActive) { (inactive) }</mat-option> } }
       </mat-autocomplete>
     </mat-form-field>

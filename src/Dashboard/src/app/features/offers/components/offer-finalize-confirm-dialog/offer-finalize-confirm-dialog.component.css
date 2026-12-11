@@ -46,13 +46,13 @@
 
 .offer-finalize__issues--blocking,
 .offer-finalize__error {
-  color: var(--mat-sys-error);
+  color: var(--mat-sys-on-error-container);
   background: var(--mat-sys-error-container);
 }
 
 .offer-finalize__issues--warning {
-  background: var(--mat-sys-tertiary-container);
-  color: var(--mat-sys-on-tertiary-container);
+  background: var(--sw-warning-container);
+  color: var(--sw-warning);
 }
 
 .offer-finalize__ready {
