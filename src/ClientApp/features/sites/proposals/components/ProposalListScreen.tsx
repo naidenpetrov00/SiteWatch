@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from "react";
-import { Pressable, RefreshControl, SectionList, Text, View } from "react-native";
+import { Pressable, RefreshControl, SectionList, Text, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 
 import { Colors } from "@/config/constants/Colors";
@@ -20,9 +20,10 @@ function reviewAction(proposal: ClientProposalSummary) {
   return proposal.status === "Issued" ? "proposal" : null;
 }
 
-const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
+const ProposalCard = memo(function ProposalCard({ proposal, siteId, stacked }: {
   proposal: ClientProposalSummary;
   siteId: string;
+  stacked: boolean;
 }) {
   const palette = useColorPalette();
   const router = useRouter();
@@ -52,9 +53,9 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
         },
       ]}
     >
-      <View style={styles.cardHeader}>
+      <View style={[styles.cardHeader, stacked && styles.stackedHeader]}>
         <Text style={[styles.title, { color: palette.text }]}>Proposal #{numberId} · Rev {revisionNumber}</Text>
-        <Text style={[styles.status, styles.statusPill, { color: palette.text, backgroundColor: `${palette.text}12` }]}>
+        <Text style={[styles.status, { color: palette.text }, !stacked && [styles.statusPill, { backgroundColor: `${palette.text}12` }]]}>
           {hasOpenChangeRequest && !reason ? "Changes Requested" : status}
         </Text>
       </View>
@@ -66,17 +67,21 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
           : money(proposal.exactTotal ?? proposal.total, currencyCode)}
       </Text>
       {action ? (
-        <View style={styles.reviewActionRow}>
-          <Text style={[styles.reviewLabel, {
-            color: reviewSupplement ? Colors.light.text : palette.text,
+        <View style={[styles.reviewActionRow, stacked && styles.stackedHeader]}>
+          <View style={[styles.reviewBadge, stacked && styles.reviewBadgeWide, {
             backgroundColor: reviewSupplement ? palette.primary : `${palette.text}12`,
-          }]}>{reviewSupplement ? "Review supplement" : "Review proposal"}</Text>
-          {reason ? <Text style={[styles.muted, { color: palette.icon }]}>{reason}</Text> : null}
+          }]}>
+            <Text style={[styles.reviewLabel, { color: reviewSupplement ? Colors.light.text : palette.text }]}>
+              {reviewSupplement ? "Review supplement" : "Review proposal"}
+            </Text>
+          </View>
+          {reason ? <Text style={[styles.muted, styles.reviewReason, { color: palette.icon }]}>{reason}</Text> : null}
         </View>
       ) : null}
-      <Text style={[styles.muted, { color: palette.icon }]}>
-        Issued {formatProposalTimestamp(proposal.issuedAt)} · Valid until {formatProposalDateOnly(proposal.validUntil)}
-      </Text>
+      <View style={styles.dateGroup}>
+        <Text style={[styles.muted, { color: palette.icon }]}>Issued {formatProposalTimestamp(proposal.issuedAt)}</Text>
+        <Text style={[styles.muted, { color: palette.icon }]}>Valid until {formatProposalDateOnly(proposal.validUntil)}</Text>
+      </View>
       {proposal.supersededByRevisionNumber ? <Text style={[styles.muted, { color: palette.icon }]}>Superseded by revision {proposal.supersededByRevisionNumber}</Text> : null}
     </Pressable>
   );
@@ -84,6 +89,8 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
 
 export default function ProposalListScreen({ siteId }: { siteId?: string }) {
   const palette = useColorPalette();
+  const { fontScale, width } = useWindowDimensions();
+  const stacked = fontScale >= 1.25 || width < 360;
   const query = useClientProposals(siteId);
   const { isEnabled, refetch } = query;
   useFocusEffect(useCallback(() => {
@@ -106,14 +113,14 @@ export default function ProposalListScreen({ siteId }: { siteId?: string }) {
     ];
   }, [query.data]);
   const renderItem = useCallback(({ item }: { item: ClientProposalSummary }) => (
-    <ProposalCard proposal={item} siteId={siteId!} />
-  ), [siteId]);
+    <ProposalCard proposal={item} siteId={siteId!} stacked={stacked} />
+  ), [siteId, stacked]);
 
   if (query.isPending) {
     return <View style={styles.centered}><Text style={{ color: palette.text }}>Loading Proposals…</Text></View>;
   }
   if (query.isError || !siteId) {
-    return <View style={styles.centered}><Text style={[styles.text, { color: palette.text }]}>Proposals could not be loaded. Access may have changed.</Text><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => query.refetch()}><Text style={{ color: Colors.light.text }}>Try again</Text></Pressable></View>;
+    return <View style={styles.centered}><Text style={[styles.text, { color: palette.text }]}>Proposals could not be loaded. Access may have changed.</Text><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => query.refetch()}><Text style={[styles.buttonText, { color: Colors.light.text }]}>Try again</Text></Pressable></View>;
   }
 
   return (

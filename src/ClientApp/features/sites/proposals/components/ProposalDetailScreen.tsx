@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Modal, Pressable, RefreshControl, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { Alert, FlatList, Modal, Pressable, RefreshControl, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { isAxiosError } from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
@@ -158,6 +158,9 @@ function SupplementHistoryRow({ item, currency }: { item: ClientSupplement; curr
             ? formatProposalTimestamp(item.closedAt)
             : `Sent ${formatProposalTimestamp(item.sentAt)}`}
         </Text>
+        {!expanded ? (
+          <Text numberOfLines={2} ellipsizeMode="tail" style={[styles.muted, { color: palette.icon }]}>{item.reason}</Text>
+        ) : null}
         <Text style={[styles.disclosureLabel, { color: palette.text }]}>{expanded ? "Hide details" : "Show details"}</Text>
       </Pressable>
       {expanded ? (
@@ -171,9 +174,12 @@ function SupplementHistoryRow({ item, currency }: { item: ClientSupplement; curr
   );
 }
 
-function PendingSupplementCard({ item, currency, busy, notice, onDecision, onLayout }: {
+function PendingSupplementCard({ item, proposalReference, currentTotal, currency, stacked, busy, notice, onDecision, onLayout }: {
   item: ClientSupplement;
+  proposalReference: string;
+  currentTotal: string;
   currency: string;
+  stacked: boolean;
   busy: boolean;
   notice?: string;
   onDecision: (item: ClientSupplement, decision: SupplementDecision) => void;
@@ -186,31 +192,36 @@ function PendingSupplementCard({ item, currency, busy, notice, onDecision, onLay
   return (
     <View onLayout={onLayout} style={[styles.section, { borderColor: palette.primary, backgroundColor: `${palette.primary}14` }]}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Supplement awaiting your response</Text>
-      <Text selectable style={[styles.text, { color: palette.text }]}>{item.reason}</Text>
+      <Text style={[styles.muted, { color: palette.text }]}>{proposalReference}</Text>
       {notice ? <Text accessibilityLiveRegion="polite" style={[styles.text, { color: palette.text }]}>{notice}</Text> : null}
-      <View style={styles.changeList}><SupplementChanges item={item} /></View>
       <View style={[styles.supplementImpact, { borderColor: `${palette.text}26` }]}>
         {priceChanged || days !== 0 ? (
           <>
+            <Text style={[styles.muted, { color: palette.text }]}>Current Agreed Total → Proposed Total</Text>
             <Text selectable style={[styles.positionName, { color: palette.text }]}>
-              Proposed Total · {money(item.proposedTotal, currency)}
+              {currentTotal} → {money(item.proposedTotal, currency)}
             </Text>
             <Text selectable style={[styles.text, { color: palette.text }]}>Net Price Change · {signedMoney(item.priceDelta, currency)}</Text>
             {days !== 0 ? <Text style={[styles.text, { color: palette.text }]}>Change in Working Days · {workingDays(days)}</Text> : null}
           </>
         ) : (
-          <Text style={[styles.positionName, { color: palette.text }]}>No price or schedule change</Text>
+          <>
+            <Text selectable style={[styles.text, { color: palette.text }]}>Current Agreed Total · {currentTotal}</Text>
+            <Text style={[styles.positionName, { color: palette.text }]}>No price or schedule change</Text>
+          </>
         )}
       </View>
-      <View style={styles.actions}>
+      <Text selectable style={[styles.text, { color: palette.text }]}>{item.reason}</Text>
+      <View style={styles.changeList}><SupplementChanges item={item} /></View>
+      <View style={stacked ? styles.decisionStack : styles.decisionRow}>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
           onPress={() => onDecision(item, "Approved")}
-          style={[styles.button, styles.decisionButton, { backgroundColor: palette.primary, opacity: busy ? 0.6 : 1 }]}>
+          style={[styles.button, !stacked && styles.decisionButton, { backgroundColor: palette.primary, opacity: busy ? 0.6 : 1 }]}>
           <Text style={[styles.buttonText, { color: Colors.light.text }]}>Approve</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
           onPress={() => onDecision(item, "Declined")}
-          style={[styles.button, styles.decisionButton, styles.secondaryButton, { borderColor: palette.icon, opacity: busy ? 0.6 : 1 }]}>
+          style={[styles.button, !stacked && styles.decisionButton, styles.secondaryButton, { borderColor: palette.icon, opacity: busy ? 0.6 : 1 }]}>
           <Text style={[styles.buttonText, { color: palette.text }]}>Decline</Text>
         </Pressable>
       </View>
@@ -265,6 +276,8 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
   reviewSupplement?: boolean;
 }) {
   const palette = useColorPalette();
+  const { fontScale, width } = useWindowDimensions();
+  const stacked = fontScale >= 1.25 || width < 360;
   const query = useClientProposal(siteId, proposalId);
   const response = useRespondToProposal();
   const supplementResponse = useDecideSupplement();
@@ -401,7 +414,10 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
 
   if (query.isPending) return <View style={styles.centered}><Text style={{ color: palette.text }}>Loading Proposal…</Text></View>;
   const accessLost = isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
-  if (!proposal || !siteId || !proposalId || accessLost) return <View style={styles.centered}><Text style={styles.error}>This Proposal is unavailable or your Site access has changed.</Text><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => query.refetch()}><Text style={{ color: palette.contrastText }}>Try again</Text></Pressable></View>;
+  if (!proposal || !siteId || !proposalId || accessLost) return <View style={styles.centered}><Text style={styles.error}>This Proposal is unavailable or your Site access has changed.</Text><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => query.refetch()}><Text style={[styles.buttonText, { color: Colors.light.text }]}>Try again</Text></Pressable></View>;
+
+  const proposalReference = `Proposal #${proposal.numberId} · Revision ${proposal.revisionNumber}`;
+  const currentTotal = money(agreement?.totals.currentAgreedTotal ?? proposal.currentAgreedTotal ?? proposal.exactTotals?.total ?? proposal.total, proposal.currencyCode);
 
   return <>
     <FlatList
@@ -428,18 +444,18 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor={palette.primary} />}
       ListHeaderComponent={
         <View style={styles.detailHeader}>
-          <Text style={[styles.title, { color: palette.text }]}>Proposal #{proposal.numberId} · Revision {proposal.revisionNumber}</Text>
+          <Text style={[styles.title, { color: palette.text }]}>{proposalReference}</Text>
           {proposal.status === "Accepted" ? (
             <>
-              <View style={styles.cardHeader}>
+              <View style={[styles.cardHeader, stacked && styles.stackedHeader]}>
                 <Text style={[styles.text, { color: palette.text }]}>{proposal.siteName}</Text>
-                <Text style={[styles.status, styles.statusPill, { color: palette.text, backgroundColor: `${palette.text}12` }]}>Accepted</Text>
+                <Text style={[styles.status, { color: palette.text }, !stacked && [styles.statusPill, { backgroundColor: `${palette.text}12` }]]}>Accepted</Text>
               </View>
               <View style={[styles.agreementSummary, { borderColor: `${palette.text}26` }]}>
-                <View style={styles.cardHeader}>
+                <View style={[styles.cardHeader, stacked && styles.stackedHeader]}>
                   <Text style={[styles.muted, { color: palette.text }]}>Current Agreed Total</Text>
                   <Text selectable style={[styles.agreedAmount, { color: palette.text }]}>
-                    {money(agreement?.totals.currentAgreedTotal ?? proposal.exactTotals?.total ?? proposal.total, proposal.currencyCode)}
+                    {currentTotal}
                   </Text>
                 </View>
                 {agreement?.totals.workingDaysDelta ? (
@@ -450,6 +466,7 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
               </View>
               {pendingSupplement ? (
                 <PendingSupplementCard key={pendingSupplement.id} item={pendingSupplement} currency={proposal.currencyCode}
+                  proposalReference={proposalReference} currentTotal={currentTotal} stacked={stacked}
                   busy={supplementResponse.isPending || checkingSupplement}
                   notice={supplementNotice?.id === pendingSupplement.id ? supplementNotice.message : undefined}
                   onDecision={confirmSupplement} onLayout={revealPendingSupplement} />
@@ -482,7 +499,7 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
             <Text style={[styles.status, { color: palette.icon }]}>Acceptance period ended</Text>
           ) : null}
           {message ? <Text style={styles.error}>{message}</Text> : null}
-          <View style={styles.actions}>
+          <View style={stacked ? styles.decisionStack : styles.actions}>
             {(proposal.canAccept ?? proposal.canRespond) ? (
               <Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => openAction({ decision: "Accepted" })}>
                 <Text style={[styles.buttonText, { color: Colors.light.text }]}>Accept</Text>
@@ -505,7 +522,7 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
               </Pressable>
             ) : null}
             {proposal.hasPdf ? (
-              <Pressable disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
+              <Pressable accessibilityRole="button" disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
                 onPress={() => share.mutate({ siteId, proposalId }, { onError: () => setMessage("The PDF could not be downloaded or shared.") })}>
                 <Text style={[styles.buttonText, { color: palette.text }]}>
                   {share.isPending ? "Preparing…" : proposal.status === "Accepted" ? "Original Proposal PDF" : "Share / Save PDF"}
