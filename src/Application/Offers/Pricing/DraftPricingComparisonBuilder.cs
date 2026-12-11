@@ -101,8 +101,10 @@ public static class DraftPricingComparisonBuilder
                 current?.Amount, current?.Basis, currentTotal, options[row.OfferProductLineId], proposed,
                 proposed is not null && proposed.ObservationId != current?.RetailerPriceObservationId)
             {
+                CurrentObservationId = current?.RetailerPriceObservationId,
                 RequiredQuantity = row.RequiredQuantity,
-                OptionalQuantity = row.OptionalQuantity
+                OptionalQuantity = row.OptionalQuantity,
+                QuantityUnit = row.PackageQuantity.HasValue ? "packs" : "items"
             };
         }).ToList();
         var complete = source.Count > 0 && selected.Count == source.Count

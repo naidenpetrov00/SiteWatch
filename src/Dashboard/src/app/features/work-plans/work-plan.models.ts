@@ -76,6 +76,7 @@ export interface PurchaseRow {
   unitPrice: string;
   materialCost: string;
   verifiedQuantity: number;
+  observationId: string | null;
   status: PurchaseStatus;
   orderedAt: string | null;
   deliveredAt: string | null;

@@ -90,7 +90,7 @@ internal sealed partial class ProposalService
             yield return new(section.Id, "activity", key == Guid.Empty ? null : ("activity", key),
                 new(ActivityName(activity.Name, section.Name), section.RequestedMeasurement, 0,
                     section.MeasurementUnit.ToString(), section.PricingMode.ToString(), section.PriceAmount,
-                    section.CalculatedTotal, null, null));
+                    section.CalculatedTotal, null, null, section.BasisQuantity));
         }
         foreach (var line in proposal.ProductLines)
         {
@@ -98,7 +98,8 @@ internal sealed partial class ProposalService
             yield return new(line.Id, "material", key == Guid.Empty ? null : ("material", key),
                 new(line.Title, line.RequiredQuantity, line.OptionalQuantity, line.PackageUnit?.ToString(),
                     line.SelectedPriceBasis?.ToString(), line.SelectedPriceAmount,
-                    LineTotal(line.RequiredTotal, line.OptionalTotal), line.ProductId, line.SelectedRetailerId));
+                    LineTotal(line.RequiredTotal, line.OptionalTotal), line.ProductId, line.SelectedRetailerId,
+                    line.PackageQuantity, line.SelectedRetailerDisplayName));
         }
         foreach (var item in proposal.ManualItems)
         {
@@ -115,7 +116,7 @@ internal sealed partial class ProposalService
             yield return new(section.Id, "activity", ("activity", section.SourceSectionId),
                 new(ActivityName(activity.Name, section.Name), section.RequestedMeasurement, 0,
                     section.MeasurementUnit.ToString(), section.PricingMode?.ToString(), section.PriceAmount,
-                    CalculateTotal(section.CalculatePriceTotal), null, null));
+                    CalculateTotal(section.CalculatePriceTotal), null, null, section.BasisQuantity));
         }
 
         var products = ProductKeys(offer);
@@ -128,7 +129,8 @@ internal sealed partial class ProposalService
                 line.OptionalQuantity > 0 ? line.CalculatePriceTotal(line.OptionalQuantity, price.Amount, price.Basis) : null));
             yield return new(line.Id, "material", key == Guid.Empty ? null : ("material", key),
                 new(line.Title, line.RequiredQuantity, line.OptionalQuantity, line.PackageUnit?.ToString(),
-                    price?.Basis.ToString(), price?.Amount, total, line.ProductId, price?.RetailerId));
+                    price?.Basis.ToString(), price?.Amount, total, line.ProductId, price?.RetailerId,
+                    line.PackageQuantity, price?.RetailerDisplayName));
         }
 
         foreach (var item in offer.ManualItems)
@@ -172,5 +174,6 @@ internal sealed partial class ProposalService
 
     private sealed record Position(Guid Id, string Kind, (string, Guid)? Key, PositionValues Values);
     private sealed record PositionValues(string Name, decimal Quantity, decimal OptionalQuantity, string? Unit,
-        string? Basis, decimal? Price, decimal? Total, Guid? ProductId, Guid? RetailerId);
+        string? Basis, decimal? Price, decimal? Total, Guid? ProductId, Guid? RetailerId,
+        decimal? BasisQuantity = null, string? RetailerName = null);
 }

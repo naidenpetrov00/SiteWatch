@@ -4,9 +4,6 @@
       <h2 id="offer-activity-browser-heading">Activity Catalogue</h2>
     </div>
     <div class="offer-activity-browser__tree-actions">
-      <button mat-stroked-button type="button" [disabled]="manualItemDisabled()" (click)="manualItemRequested.emit()">
-        Add Manual Activity
-      </button>
       <button mat-icon-button type="button" aria-label="Expand all folders" (click)="expandAll()">
         <mat-icon>unfold_more</mat-icon>
       </button>
@@ -65,7 +62,7 @@
       >
         <mat-tree-node
           *matTreeNodeDef="let node"
-          matTreeNodePadding
+          [style.padding-inline-start.rem]="indent(node)"
           [cdkTreeNodeTypeaheadLabel]="node.name"
         >
           <div
@@ -103,7 +100,7 @@
                 type="button"
                 [disabled]="!canAdd(node)"
                 [attr.aria-label]="'Add ' + node.name + ' to the Offer'"
-                (click)="openAddDialog(node)"
+                (click)="addActivity(node)"
               >
                 {{ loadingActivityId() === node.id ? 'Loading…' : 'Add' }}
               </button>

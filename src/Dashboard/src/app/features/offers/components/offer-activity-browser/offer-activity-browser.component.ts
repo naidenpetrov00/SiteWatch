@@ -15,17 +15,12 @@ import {
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatTree, MatTreeModule } from '@angular/material/tree';
-import { debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs';
 
-import {
-  AddOfferActivityDialogComponent,
-  AddOfferActivityDialogData
-} from '../add-offer-activity-dialog/add-offer-activity-dialog.component';
 import {
   OfferActivityCatalogNode,
   OfferActivityCatalogTreeNode
@@ -38,7 +33,6 @@ import { getOfferError } from '../../utils/offer-error';
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
-    MatDialogModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -50,7 +44,6 @@ import { getOfferError } from '../../utils/offer-error';
 })
 export class OfferActivityBrowserComponent {
   private readonly offersService = inject(OffersService);
-  private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly formBuilder = inject(FormBuilder);
   private readonly injector = inject(Injector);
@@ -71,9 +64,7 @@ export class OfferActivityBrowserComponent {
 
   readonly siteId = input.required<string>();
   readonly offerId = input.required<string>();
-  readonly activityAdded = output<void>();
-  readonly manualItemRequested = output<void>();
-  readonly manualItemDisabled = input(false);
+  readonly activityAdded = output<string>();
   readonly searchControl = this.formBuilder.nonNullable.control('', [
     Validators.maxLength(200)
   ]);
@@ -156,7 +147,7 @@ export class OfferActivityBrowserComponent {
     );
   }
 
-  async openAddDialog(node: OfferActivityCatalogNode): Promise<void> {
+  async addActivity(node: OfferActivityCatalogNode): Promise<void> {
     if (!this.canAdd(node)) return;
 
     this.errorMessage.set(null);
@@ -167,31 +158,40 @@ export class OfferActivityBrowserComponent {
         this.offerId(),
         node.id
       );
-      const dialogRef = this.dialog.open<
-        AddOfferActivityDialogComponent,
-        AddOfferActivityDialogData,
-        boolean
-      >(AddOfferActivityDialogComponent, {
-        autoFocus: false,
-        width: '46rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        data: {
-          siteId: this.siteId(),
-          offerId: this.offerId(),
-          candidate
-        }
+      const created = await this.offersService.addActivity({
+        siteId: this.siteId(),
+        offerId: this.offerId(),
+        activityId: candidate.id,
+        sectionMeasurements: candidate.sections.map(section => ({
+          sectionId: section.id,
+          requestedMeasurement: section.basisQuantity
+        }))
       });
-      if (await firstValueFrom(dialogRef.afterClosed())) {
-        this.activityAdded.emit();
-      }
+      this.activityAdded.emit(created.id);
     } catch (error) {
       this.errorMessage.set(
-        getOfferError(error, 'The activity could not be prepared for this Offer.')
+        getOfferError(error, 'The activity could not be added to this Offer.')
       );
     } finally {
       this.loadingActivityId.set(null);
     }
   }
+
+  indent(node: OfferActivityCatalogTreeNode): number {
+    return Math.min(this.depthById().get(node.id) ?? 0, 3) * .45;
+  }
+
+  private readonly depthById = computed(() => {
+    const depths = new Map<string, number>();
+    const visit = (nodes: readonly OfferActivityCatalogTreeNode[], depth: number): void => {
+      for (const node of nodes) {
+        depths.set(node.id, depth);
+        visit(node.children, depth + 1);
+      }
+    };
+    visit(this.treeNodes(), 0);
+    return depths;
+  });
 
   private buildTree(
     nodes: readonly OfferActivityCatalogNode[]

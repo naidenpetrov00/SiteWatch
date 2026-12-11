@@ -18,11 +18,15 @@
         </div>
         <p>{{ current.siteName }} @if (current.title) { · {{ current.title }} }
           @if (revision) { · Revision {{ revision.revisionNumber }} }</p>
+
       </div>
-      @if (canReview() && !compareOpen()) {
-        <button mat-flat-button type="button" [disabled]="savingEdits() || reviewOpen()" (click)="openReview()">
-          {{ revision ? 'Review Revision' : 'Review Proposal' }}
-        </button>
+      @if (canReview()) {
+        <div class="workspace-actions">
+          @if (isDraft()) { <small class="workspace-save-status" role="status">{{ editorSaveStatus() }}</small> }
+          <button mat-flat-button type="button" [disabled]="editorsLocked() || reviewOpen() || compare()?.busy()" (click)="openReview()">
+            {{ current.revisionProposalId ? 'Issue Revision' : 'Issue Proposal' }}
+          </button>
+        </div>
       }
     </header>
 
@@ -30,22 +34,24 @@
     @if (pageError()) { <p class="workspace-error" role="alert">{{ pageError() }}</p> }
 
     @if (compareOpen()) {
-      <section class="workspace-panel workspace-compare" aria-labelledby="compare-title">
+      <section class="workspace-panel workspace-compare" aria-labelledby="compare-title" [attr.inert]="editorsLocked() ? '' : null">
         <div class="workspace-section-heading">
-          <div><h2 id="compare-title">Compare Retailers</h2><p>Catalogue materials in this offer</p></div>
+          <div><h2 id="compare-title">Materials &amp; Pricing</h2><p>Catalogue materials in this offer</p></div>
           <button #backFromCompare mat-stroked-button type="button" (click)="closeComparison()">Back to offer</button>
         </div>
-        <app-draft-supplier-comparison [siteId]="siteId()" [offerId]="offerId()" (applied)="closeComparison(true)" />
+        <app-offer-pricing-matrix [siteId]="siteId()" [offerId]="offerId()" [fullWorkspace]="true"
+          [activities]="current.activities" [offerEditable]="isDraft()" [focusTarget]="pricingFocus()" [productChanging]="productChanging()"
+          (chooseProduct)="chooseProduct($event)" (clearProduct)="chooseProduct($event, true)" />
       </section>
     }
 
-    <div [hidden]="compareOpen()" class="workspace-editor" [class.workspace-editor--readonly]="!isDraft()">
+    <div [hidden]="compareOpen()" class="workspace-editor" [class.workspace-editor--readonly]="!isDraft()"
+      [attr.inert]="editorsLocked() ? '' : null">
       @if (isDraft()) {
         <aside #catalogue class="workspace-catalogue" [class.workspace-catalogue--shown]="catalogueOpen()">
           <button class="workspace-catalogue-toggle" mat-button type="button" (click)="catalogueOpen.set(false)">Hide catalogue</button>
           <app-offer-activity-browser [siteId]="siteId()" [offerId]="offerId()"
-            [manualItemDisabled]="isManualItemMutating() || isFinalizing()"
-            (activityAdded)="onActivityAdded()" (manualItemRequested)="openManualItemDialog()" />
+            (activityAdded)="onActivityAdded($event)" />
         </aside>
       }
 
@@ -80,7 +86,8 @@
           </div>
           <app-offer-selected-activities [siteId]="siteId()" [offerId]="offerId()"
             [activities]="current.activities" [pricingState]="pricingState()"
-            [selectedPriceByProductLineId]="selectedPriceByProductLineId()" [changedRows]="changedRows()" [editable]="isDraft()" />
+            [selectedPriceByProductLineId]="selectedPriceByProductLineId()" [changedRows]="changedRows()" [editable]="isDraft()"
+            (productRequested)="showComparison('requirement-' + $event)" />
           <app-offer-manual-items heading="Manual Activities" [items]="manualActivities()" [editable]="isDraft()"
             [changedRows]="changedRows()" [busy]="isManualItemMutating() || isFinalizing()"
             (edit)="openManualItemDialog($event)" (remove)="removeManualItem($event)" />
@@ -89,14 +96,17 @@
         <section class="workspace-panel" aria-labelledby="materials-title">
           <div class="workspace-section-heading">
             <h2 id="materials-title">Materials</h2>
-            @if (isDraft()) {
-              <div class="workspace-actions">
-                <button #compareButton mat-stroked-button type="button" (click)="showComparison()">Compare Retailers</button>
+            <div class="workspace-actions">
+              <button #compareButton mat-stroked-button type="button" (click)="showComparison()">Materials &amp; Pricing</button>
+              @if (isDraft()) {
                 <button mat-button type="button" (click)="openManualItemDialog(undefined, 'product')">Add Material</button>
-              </div>
-            }
+              }
+            </div>
           </div>
-          <app-offer-pricing-matrix [siteId]="siteId()" [offerId]="offerId()" [changedRows]="changedRows()" />
+          @if (!compareOpen()) {
+            <app-offer-pricing-matrix [siteId]="siteId()" [offerId]="offerId()" [changedRows]="changedRows()"
+              [activities]="current.activities" [offerEditable]="isDraft()" (focusPricing)="showComparison($event)" />
+          }
           <app-offer-manual-items heading="Manual Materials" [items]="manualProducts()" [editable]="isDraft()"
             [changedRows]="changedRows()" [busy]="isManualItemMutating() || isFinalizing()"
             (edit)="openManualItemDialog($event)" (remove)="removeManualItem($event)" />
@@ -133,14 +143,14 @@
                 @for (reason of state.blockingReasons; track $index) { <li>{{ reason }}</li> }
                 @for (warning of state.warnings; track $index) { <li>{{ warning }}</li> }
               </ul>
-              @for (product of state.requiredProductsMissingSelectedPrices; track product.offerProductLineId) {
-                <button mat-button type="button" (click)="focusMaterial(product.offerProductLineId)">Set price for {{ product.title }}</button>
+              @for (product of state.requiredProductsMissingSelectedPrices.concat(state.requiredProductsWithInvalidTotals); track product.offerProductLineId) {
+                <button mat-button type="button" (click)="showComparison('pricing-line-' + product.offerProductLineId)">Set price for {{ product.title }}</button>
               }
-              @for (section of state.activitySectionsMissingPricing; track section.offerActivitySectionId) {
-                <button mat-button type="button" (click)="focusActivity(section.activityNumberId)">Edit {{ section.activityName }}</button>
+              @for (section of state.activitySectionsMissingPricing.concat(state.activitySectionsWithInvalidPricing); track section.offerActivitySectionId) {
+                <button mat-button type="button" (click)="focusActivitySection(section.offerActivitySectionId)">Edit {{ section.activityName }}</button>
               }
               @for (requirement of state.requiredProductRequirementsMissingSelections; track requirement.offerProductRequirementId) {
-                <button mat-button type="button" (click)="focusActivity(requirement.activityNumberId)">Select {{ requirement.productTypeName }}</button>
+                <button mat-button type="button" (click)="showComparison('requirement-' + requirement.offerProductRequirementId)">Select {{ requirement.productTypeName }}</button>
               }
             </details>
           }
@@ -165,7 +175,6 @@
             @if (current.finalizedAt) { <br />Finalized {{ formatDateTime(current.finalizedAt) }} }</p>
           @if (!current.revisionProposalId && current.status !== 'Archived') {
             <div class="workspace-actions">
-              @if (isDraft()) { <button mat-button type="button" (click)="confirmFinalize()">Finalize Offer</button> }
               <button mat-button type="button" (click)="confirmArchive()">Archive Offer</button>
             </div>
           }
@@ -192,9 +201,13 @@
             </ul>
             @if (!current.revisionProposalId && latestProposal(); as latest) {
               @if (latest.status === 'Issued' || latest.status === 'Rejected') {
-                <button mat-stroked-button type="button" [disabled]="isStartingRevision()" (click)="startRevision(latest.id)">
-                  {{ activeProposalDraft() ? 'Continue revision' : latest.hasOpenChangeRequest ? 'Review request' : 'Create revision' }}
-                </button>
+                @if (latest.hasOpenChangeRequest && !activeProposalDraft()) {
+                  <a mat-stroked-button [routerLink]="['/sites', siteId(), 'proposals', latest.id]">Review request</a>
+                } @else {
+                  <button mat-stroked-button type="button" [disabled]="isStartingRevision()" (click)="startRevision(latest.id)">
+                    {{ activeProposalDraft() ? 'Continue revision' : 'Create revision' }}
+                  </button>
+                }
               }
             }
           }

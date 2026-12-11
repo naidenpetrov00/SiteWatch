@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Application.SeedWork.Interfaces;
 using Domain.Entities;
 using Application.SeedWork.Security;
@@ -53,7 +54,15 @@ public sealed record UpdateProposalMetadataCommand(
 
 /// <summary>Issues a draft Proposal and creates its immutable PDF.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
-public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId, string? ReviewVersion = null) : IRequest;
+public sealed record IssueProposalCommand(Guid SiteId, Guid ProposalId, string? ReviewVersion = null,
+    ProposalIssueFields? Fields = null) : IRequest;
+
+/// <summary>Replaces all editable review fields when issuing a proposal.</summary>
+public sealed record ProposalIssueFields(
+    [property: JsonRequired] DateOnly? ValidUntil,
+    [property: JsonRequired] string? PublicNotes,
+    [property: JsonRequired] string? PaymentTerms,
+    [property: JsonRequired] string? ChangeSummary);
 
 /// <summary>Loads a Proposal snapshot for Dashboard administration.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
@@ -136,6 +145,7 @@ public sealed class IssueProposalValidator : AbstractValidator<IssueProposalComm
     {
         RuleFor(command => command.SiteId).NotEmpty();
         RuleFor(command => command.ProposalId).NotEmpty();
+        RuleFor(command => command.ReviewVersion).NotEmpty().When(command => command.Fields is not null);
     }
 }
 

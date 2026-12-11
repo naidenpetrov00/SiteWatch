@@ -10,8 +10,6 @@ import {
   DataTableRowActionEvent,
   DataTableState
 } from '../../../shared/data-table/data-table.types';
-import { OffersService } from '../../offers/services/offers.service';
-import { getOfferError } from '../../offers/utils/offer-error';
 import {
   SiteCamerasDialogComponent,
   SiteCamerasDialogData
@@ -105,7 +103,6 @@ export class ManageSitesPage {
   private readonly dashboardSitesService = inject(DashboardSitesService);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
-  private readonly offersService = inject(OffersService);
 
   readonly sites = signal<readonly DashboardSite[]>([]);
   readonly sitesFilteredCount = signal(0);
@@ -120,15 +117,9 @@ export class ManageSitesPage {
       ariaLabelAccessor: (site) => `View cameras for Site ${site.numberId}`
     },
     {
-      id: 'create-offer',
-      label: 'Create Offer',
-      ariaLabelAccessor: (site) => `Create an offer for Site ${site.numberId}`,
-      disabledPredicate: () => this.offersService.createOfferMutation.isPending()
-    },
-    {
-      id: 'view-offers',
-      label: 'View Offers',
-      ariaLabelAccessor: (site) => `View offers for Site ${site.numberId}`
+      id: 'offers',
+      label: 'Offers',
+      ariaLabelAccessor: (site) => `Offers for Site ${site.numberId}`
     },
     {
       id: 'work-plans',
@@ -228,7 +219,7 @@ export class ManageSitesPage {
       return;
     }
 
-    if (event.action.id === 'view-offers') {
+    if (event.action.id === 'offers') {
       await this.router.navigate(['/sites', event.row.id, 'offers']);
       return;
     }
@@ -243,25 +234,5 @@ export class ManageSitesPage {
       return;
     }
 
-    if (
-      event.action.id !== 'create-offer' ||
-      this.offersService.createOfferMutation.isPending()
-    ) {
-      return;
-    }
-
-    try {
-      const created = await this.offersService.createOffer(event.row.id);
-      await this.router.navigate([
-        '/sites',
-        event.row.id,
-        'offers',
-        created.id
-      ]);
-    } catch (error) {
-      this.pageError.set(
-        getOfferError(error, 'The draft offer could not be created.')
-      );
-    }
   }
 }

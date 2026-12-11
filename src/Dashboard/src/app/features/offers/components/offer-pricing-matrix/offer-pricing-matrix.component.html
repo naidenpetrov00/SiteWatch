@@ -8,7 +8,109 @@
     [loadError]="offersService.pricingMatrixQuery.isError()"
   />
 
-  @if (!offersService.pricingMatrixQuery.isPending() && !offersService.pricingMatrixQuery.isError() && matrix(); as currentMatrix) {
+  @if (fullWorkspace()) {
+    @if (offersService.pricingMatrixQuery.isError()) {
+      <button mat-stroked-button type="button" [disabled]="offersService.pricingMatrixQuery.isFetching()"
+        (click)="offersService.pricingMatrixQuery.refetch()">Retry pricing</button>
+    }
+    @if (matrix(); as currentMatrix) {
+      <app-offer-pricing-matrix-actions
+      [matrix]="currentMatrix"
+      [editable]="editable() && !offersService.pricingMatrixQuery.isError()"
+      [isMutating]="isMutating()"
+      [retailerSearch]="retailerSearch"
+      [retailerResults]="retailerResults()"
+      (onlinePriceCollectionRequested)="openOnlinePriceCollection()"
+      (retailerSelected)="onRetailerSelected($event)"
+    />
+
+    <app-offer-pricing-matrix-collection-runs
+      [runs]="offersService.onlinePriceCollectionRunsQuery.data() ?? []"
+      [hasLoadError]="offersService.onlinePriceCollectionRunsQuery.isError()"
+    />
+    }
+
+    <ng-template #rowActions let-row>
+      <div [id]="'requirement-' + row.requirementId" tabindex="-1">
+        @if (editable()) {
+          <button mat-button type="button" [disabled]="productChanging() || isMutating() || offersService.pricingMatrixQuery.isError()"
+            (click)="chooseProduct.emit(row.requirementId)">
+            {{ row.productMissing ? 'Select product' : 'Replace product' }}
+          </button>
+          @if (!row.productMissing) {
+            <button mat-button type="button" [disabled]="productChanging() || isMutating() || offersService.pricingMatrixQuery.isError()"
+              (click)="clearProduct.emit(row.requirementId)">Clear Product</button>
+          }
+          @if (lineFor(row.id); as line) {
+            @if (line.selectedPrice) {
+              <button mat-button type="button" [disabled]="isMutating() || offersService.pricingMatrixQuery.isError()"
+                (click)="clearSelection(line)">Clear price</button>
+            }
+          }
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #columnActions let-retailer>
+      @if (editable()) {
+        <button mat-button type="button" [disabled]="isMutating() || !canRemoveRetailer(retailer.id) || offersService.pricingMatrixQuery.isError()"
+          [attr.aria-label]="'Remove ' + retailer.name" (click)="removeRetailer(retailer.id, retailer.name)">Remove</button>
+      }
+    </ng-template>
+
+    <ng-template #cellActions let-row let-retailerId="retailerId">
+      @if (lineFor(row.id); as line) {
+        @if (quoteCell(row.id, retailerId); as cell) {
+          @if (isEditingQuote(line, cell) && canEditCell(cell)) {
+            <form class="workspace-price-form" [formGroup]="formFor(line, cell)"
+              (ngSubmit)="savePrice(row.id, line, cell)">
+              <mat-form-field appearance="outline">
+                <mat-label>EUR price</mat-label>
+                <input matInput formControlName="amount" inputmode="decimal" />
+                <mat-error>Enter a positive price with up to two decimals.</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Price basis</mat-label>
+                <mat-select formControlName="basis">
+                  @for (basis of allowedBases(line); track basis) {
+                    <mat-option [value]="basis">{{ basis === 'item' ? 'Individual item' : 'Package' }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              @if (cellErrors().get(cellKey(row.id, retailerId)); as message) {
+                <p role="alert">{{ message }}</p>
+              }
+              <div class="workspace-quote-actions">
+                <button mat-stroked-button type="submit" [disabled]="formFor(line, cell).invalid || isMutating() || offersService.pricingMatrixQuery.isError()">Save price</button>
+                <button mat-button type="button" (click)="cancelEdit(row.id, line, cell)">Cancel</button>
+              </div>
+            </form>
+          } @else {
+            <div class="workspace-quote-actions">
+              @if (canEditCell(cell)) {
+                <button mat-button type="button" [disabled]="isMutating() || offersService.pricingMatrixQuery.isError()" (click)="startEdit(row.id, line, cell)">
+                  {{ cell.latestObservation ? 'Edit price' : 'Add price' }}
+                </button>
+                <button mat-button type="button" [disabled]="isMutating() || offersService.pricingMatrixQuery.isError()" (click)="openProductLink(line, cell)">
+                  {{ cell.retailerListingId ? 'Edit link' : 'Add link' }}
+                </button>
+              }
+              @if (!editable() && cell.latestObservation; as latest) {
+                <small>{{ exactMoney(cell.exactLatestAmount ?? latest.amount.toString()) }} / {{ latest.basis }}</small>
+              }
+              <button mat-button type="button" (click)="openHistory(line, cell)">History</button>
+            </div>
+          }
+        }
+      }
+    </ng-template>
+
+    <app-draft-supplier-comparison [siteId]="siteId()" [offerId]="offerId()" [activities]="activities()"
+      [matrix]="matrix()" [editable]="editable()" [productChanging]="productChanging()"
+      [pricingUnavailable]="offersService.pricingMatrixQuery.isError()"
+      [canEditQuote]="!editingLocations().size && !isMutating()"
+      [rowActions]="rowActions" [columnActions]="columnActions" [cellActions]="cellActions" />
+  } @else if (matrix(); as currentMatrix) {
     <div class="offer-pricing__materials-scroll">
       <table class="offer-pricing__materials">
         <thead><tr><th scope="col">Material</th><th scope="col">Quantity</th><th scope="col">Retailer and unit price</th><th scope="col">Line total</th><th scope="col"><span class="cdk-visually-hidden">Actions</span></th></tr></thead>
@@ -21,71 +123,46 @@
                 @if (row.packageQuantity) { <small>{{ row.packageQuantity | number: '1.0-8' }} {{ row.packageUnit }} per pack</small> }
               </th>
               <td>
-                @if (row.requiredQuantity) { <div>{{ row.requiredQuantity | number: '1.0-8' }} required</div> }
-                @if (row.optionalQuantity) { <div>{{ row.optionalQuantity | number: '1.0-8' }} optional</div> }
+                @if (row.requiredQuantity) { <div>{{ row.requiredQuantity | number: '1.0-8' }} {{ row.packageQuantity ? 'packs' : 'items' }} required</div> }
+                @if (row.optionalQuantity) { <div>{{ row.optionalQuantity | number: '1.0-8' }} {{ row.packageQuantity ? 'packs' : 'items' }} optional</div> }
               </td>
               <td>
                 @if (row.selectedPrice; as selection) {
                   {{ selection.retailerDisplayName }}
                   <small>{{ exactMoney(selection.exactAmount ?? selection.amount.toString()) }} / {{ selection.basis }}</small>
-                } @else { <span class="offer-pricing__missing">Price required</span> }
+                } @else { <span class="offer-pricing__missing">{{ row.requiredQuantity ? 'Price required' : 'Price missing' }}</span> }
               </td>
               <td>
-                @if (row.exactSelectedRequiredTotal) { <div>{{ exactMoney(row.exactSelectedRequiredTotal) }} @if (row.optionalQuantity) { required }</div> }
-                @if (row.exactSelectedOptionalTotal) { <div>{{ exactMoney(row.exactSelectedOptionalTotal) }} @if (row.requiredQuantity) { optional }</div> }
-                @if (!row.exactSelectedRequiredTotal && !row.exactSelectedOptionalTotal) { Unavailable }
+                {{ exactMoney(row.exactSelectedLineTotal) || 'Unavailable' }}
+                @if (row.requiredQuantity && row.optionalQuantity) {
+                  @if (row.exactSelectedRequiredTotal) { <small>{{ exactMoney(row.exactSelectedRequiredTotal) }} required</small> }
+                  @if (row.exactSelectedOptionalTotal) { <small>{{ exactMoney(row.exactSelectedOptionalTotal) }} optional</small> }
+                }
               </td>
               <td>
                 @if (editable()) {
                   <button mat-button type="button" [attr.aria-label]="(row.selectedPrice ? 'Edit price for ' : 'Set price for ') + row.title"
-                    (click)="openPriceEditor(row)">{{ row.selectedPrice ? 'Edit price' : 'Set price' }}</button>
+                    (click)="focusPricing.emit('pricing-line-' + row.offerProductLineId)">{{ row.selectedPrice ? 'Edit price' : 'Set price' }}</button>
                 }
               </td>
             </tr>
-          } @empty {
-            <tr><td colspan="5">No catalogue materials have been selected.</td></tr>
+          }
+          @for (requirement of missingRequirements(); track requirement.id) {
+            <tr>
+              <th scope="row">{{ requirement.productTypeName }}<small>{{ requirement.activityName }}</small></th>
+              <td>{{ requirement.calculatedQuantity | number: '1.0-8' }}</td>
+              <td>{{ requirement.isRequired ? 'Product required' : 'No product selected' }}</td>
+              <td>—</td>
+              <td>@if (editable()) {
+                <button mat-button type="button" (click)="focusPricing.emit('requirement-' + requirement.id)">Select product</button>
+              }</td>
+            </tr>
+          }
+          @if (!currentMatrix.products.length && !missingRequirements().length) {
+            <tr><td colspan="5">No catalogue materials in this offer.</td></tr>
           }
         </tbody>
       </table>
     </div>
-
-    <details #pricingEditor class="offer-pricing__editor">
-      <summary>Retailer pricing and history</summary>
-      @if (editingProductId()) {
-        <button mat-button type="button" (click)="editingProductId.set(null)">Show pricing for all materials</button>
-      }
-    <app-offer-pricing-matrix-actions
-      [matrix]="currentMatrix"
-      [editable]="editable()"
-      [isMutating]="isMutating()"
-      [retailerSearch]="retailerSearch"
-      [retailerResults]="retailerResults()"
-      (onlinePriceCollectionRequested)="openOnlinePriceCollection()"
-      (retailerSelected)="onRetailerSelected($event)"
-    />
-
-    <app-offer-pricing-matrix-collection-runs
-      [runs]="offersService.onlinePriceCollectionRunsQuery.data() ?? []"
-      [hasLoadError]="offersService.onlinePriceCollectionRunsQuery.isError()"
-    />
-
-    <app-offer-pricing-matrix-table
-      [matrix]="editorMatrix() ?? currentMatrix"
-      [editable]="editable()"
-      [isMutating]="isMutating()"
-      [forms]="forms()"
-      [editingLocations]="editingLocations()"
-      [savingCellKey]="savingCellKey()"
-      [cellErrors]="cellErrors()"
-      (retailerRemovalRequested)="removeRetailer($event.retailerId, $event.displayName)"
-      (productLinkRequested)="openProductLink($event.row, $event.cell)"
-      (editStarted)="startEdit($event.displayRowId, $event.row, $event.cell)"
-      (editCancelled)="cancelEdit($event.displayRowId, $event.row, $event.cell)"
-      (priceSaveRequested)="savePrice($event.displayRowId, $event.row, $event.cell)"
-      (priceUseRequested)="usePrice($event.row, $event.cell)"
-      (selectionClearRequested)="clearSelection($event)"
-      (historyRequested)="openHistory($event.row, $event.cell)"
-    />
-    </details>
   }
 </section>

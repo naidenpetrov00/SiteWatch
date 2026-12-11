@@ -5,8 +5,17 @@
       @if (site(); as currentSite) { <p>{{ currentSite.name }}</p> }
     </div>
 
-    <a mat-stroked-button routerLink="/manage-sites">Back to Site Catalog</a>
+    <div class="site-offers-page__actions">
+      <a mat-button routerLink="/manage-sites">Back to Site Catalog</a>
+      <button mat-flat-button type="button" [disabled]="!site() || creating()" (click)="newOffer()">
+        {{ creating() ? 'Creating…' : 'New Offer' }}
+      </button>
+    </div>
   </header>
+
+  @if (createError(); as message) {
+    <p class="site-offers-page__feedback site-offers-page__feedback--error" role="alert">{{ message }}</p>
+  }
 
   @if (isLoading()) {
     <p class="site-offers-page__feedback" aria-live="polite">Loading site offers…</p>
@@ -16,7 +25,9 @@
     </p>
   } @else {
     <app-data-table
-      tableLabel="Site Offers"
+      tableLabel="Offers"
+      tableEyebrow=""
+      [showExport]="false"
       emptyMessage="This site does not have any offers yet."
       filterApplyMode="search"
       [rows]="offers()"

@@ -75,23 +75,23 @@ internal sealed partial class ProposalService : IProposalService
             throw new ProposalConflictException("Issue this working copy through its Proposal revision draft.");
         }
 
+        var existingId = await dbContext.Proposals.AsNoTracking()
+            .Where(item => item.SiteId == siteId && item.SourceOfferId == offerId && item.RevisionNumber == 1)
+            .Select(item => (Guid?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (existingId.HasValue && recipientVersion is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return existingId.Value;
+        }
+
         if (offer.Status != OfferStatus.Finalized)
         {
             throw new ProposalConflictException(
                 "A Proposal can only be created from a finalized Offer.");
         }
-
-        var existingId = await dbContext.Proposals.AsNoTracking()
-            .Where(item => item.SiteId == siteId && item.SourceOfferId == offerId && item.RevisionNumber == 1)
-            .Select(item => (Guid?)item.Id).SingleOrDefaultAsync(cancellationToken);
         if (existingId.HasValue)
         {
-            if (recipientVersion is null)
-            {
-                throw new ProposalConflictException("Use Proposal History to continue this Proposal series.");
-            }
-            await transaction.CommitAsync(cancellationToken);
-            return existingId.Value;
+            throw new ProposalConflictException("Use Proposal History to continue this Proposal series.");
         }
 
         var recipient = offer.Site.PrimaryClientUser
@@ -164,6 +164,35 @@ internal sealed partial class ProposalService : IProposalService
                 var proposal = await LoadProposalAsync(request.SiteId, request.ProposalId, tracked: true, cancellationToken);
                 var issuedAt = clock.GetUtcNow();
                 var issuedBy = GetCurrentUserId();
+                if (request.Fields is { } fields)
+                {
+                    var review = await BuildIssueReviewAsync(proposal, cancellationToken);
+                    if (!string.Equals(request.ReviewVersion, review.Version, StringComparison.Ordinal))
+                    {
+                        throw new ProposalConflictException("The saved proposal or issuing conditions changed. Review them again.");
+                    }
+
+                    if (review.BlockingReasons.Count > 0)
+                    {
+                        throw new ProposalConflictException(string.Join(" ", review.BlockingReasons));
+                    }
+
+                    var fieldErrors = new InitialProposalFields(fields.ValidUntil, fields.PublicNotes, fields.PaymentTerms)
+                        .GetBlockingReasons().ToList();
+                    if (proposal.RevisionNumber > 1 && (string.IsNullOrWhiteSpace(fields.ChangeSummary)
+                        || fields.ChangeSummary.Trim().Length > Proposal.MaxChangeSummaryLength))
+                    {
+                        fieldErrors.Add("Enter a change summary of up to 500 characters.");
+                    }
+                    if (fieldErrors.Count > 0)
+                    {
+                        throw new ProposalConflictException(string.Join(" ", fieldErrors));
+                    }
+
+                    proposal.UpdateMetadata(fields.ValidUntil, fields.PublicNotes, fields.PaymentTerms);
+                    proposal.UpdateChangeSummary(fields.ChangeSummary);
+                }
+
                 ProposalChangeRequest? openRequest = null;
                 if (proposal.RevisionNumber > 1)
                 {
@@ -178,8 +207,10 @@ internal sealed partial class ProposalService : IProposalService
                     }
 
                     var readiness = await offerService.EvaluateReadinessAsync(copy, cancellationToken);
-                    if (!string.Equals(request.ReviewVersion,
-                            ReviewVersion(proposal, previous, copy, openRequest, readiness.Warnings), StringComparison.Ordinal))
+                    if (request.Fields is null && !string.Equals(request.ReviewVersion,
+                            ReviewVersion(proposal, previous, copy, openRequest, readiness.Warnings), StringComparison.Ordinal)
+                        && (request.ReviewVersion is null || request.ReviewVersion !=
+                            (await BuildIssueReviewAsync(proposal, cancellationToken)).Version))
                     {
                         throw new ProposalConflictException("The revision, pricing warnings or request changed. Review it again before issuing.");
                     }
@@ -187,14 +218,6 @@ internal sealed partial class ProposalService : IProposalService
                     if (!ProposalActions.IsValid(proposal, ProposalActions.Today(issuedAt)))
                     {
                         throw new ProposalConflictException("Set Valid Until to today or a later date.");
-                    }
-
-                    var recipientHasAccess = await dbContext.Sites.AnyAsync(site =>
-                        site.Id == proposal.SiteId && site.Users.Any(person => person.Id == proposal.RecipientUserId),
-                        cancellationToken);
-                    if (!recipientHasAccess)
-                    {
-                        throw new ProposalConflictException("The Proposal recipient no longer has access to this Site.");
                     }
 
                     if (!readiness.CanFinalize)
@@ -211,10 +234,15 @@ internal sealed partial class ProposalService : IProposalService
                     dbContext.Set<ProposalManualItem>().AddRange(proposal.ManualItems);
                 }
 
-                if (proposal.RevisionNumber == 1 && request.ReviewVersion is not null &&
-                    !string.Equals(request.ReviewVersion, InitialReviewVersion(proposal), StringComparison.Ordinal))
+                if (request.Fields is null && proposal.RevisionNumber == 1 && request.ReviewVersion is not null &&
+                    !string.Equals(request.ReviewVersion, InitialReviewVersion(proposal), StringComparison.Ordinal)
+                    && request.ReviewVersion != (await BuildIssueReviewAsync(proposal, cancellationToken)).Version)
                 {
                     throw new ProposalConflictException("The saved Proposal changed. Review it again before issuing.");
+                }
+                if (!await RecipientHasAccessAsync(proposal, cancellationToken))
+                {
+                    throw new ProposalConflictException("The Proposal recipient no longer has access to this Site.");
                 }
                 proposal.EnsureCanIssue();
                 byte[] pdf;
@@ -348,7 +376,6 @@ internal sealed partial class ProposalService : IProposalService
             .Select(item => new
             {
                 Proposal = item,
-                HasManualItems = item.ManualItems.Any(),
                 HasPdf = item.Document != null,
                 HasOpenRequest = dbContext.ProposalChangeRequests.Any(request =>
                     request.ProposalId == item.Id && request.Status == ProposalChangeRequestStatus.Open)
@@ -359,7 +386,7 @@ internal sealed partial class ProposalService : IProposalService
         return proposals.Select(item =>
         {
             int? supersededBy = latestIssued > item.Proposal.RevisionNumber ? latestIssued : null;
-            return ProposalSummaryDto.From(item.Proposal, supersededBy, item.HasManualItems) with
+            return ProposalSummaryDto.From(item.Proposal, supersededBy) with
             {
                 HasOpenChangeRequest = item.HasOpenRequest,
                 HasPdf = item.HasPdf,

@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked
 } from '@angular/core';
@@ -34,6 +35,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   OfferActivity,
   OfferActivityPricingMode,
+  OfferActivitySection,
   OfferProductLine,
   OfferProductRequirement
 } from '../../models/offer.models';
@@ -156,7 +158,9 @@ export class OfferSelectedActivitiesComponent {
   readonly forms = signal<ReadonlyMap<string, ActivitySectionsForm>>(new Map());
   readonly feedbackMessage = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
-  readonly isMutating = computed(
+  readonly savingActivity = signal(false);
+  readonly productRequested = output<string>();
+  private readonly isWriting = computed(
     () =>
       this.offersService.updateMeasurementsMutation.isPending() ||
       this.offersService.updateActivityPricingMutation.isPending() ||
@@ -164,6 +168,8 @@ export class OfferSelectedActivitiesComponent {
       this.offersService.selectRequirementProductMutation.isPending() ||
       this.offersService.clearRequirementProductMutation.isPending()
   );
+
+  readonly isMutating = computed(() => this.savingActivity() || this.isWriting());
 
   measurementUnit = measurementUnitLabel;
   formatQuantity = formatOfferQuantity;
@@ -191,18 +197,40 @@ export class OfferSelectedActivitiesComponent {
   }
 
   async saveEdits(): Promise<boolean> {
-    for (const activity of this.activities()) {
-      const current = this.forms().get(activity.id);
-      if (current?.controls.measurements.dirty) {
-        await this.saveMeasurements(activity);
-        if (this.forms().get(activity.id)?.controls.measurements.dirty) return false;
+    if (!this.hasUnsavedEdits()) return true;
+    if (!this.editable() || this.isMutating()) return false;
+    this.savingActivity.set(true);
+    try {
+      for (const activity of this.activities()) {
+        const form = this.forms().get(activity.id);
+        if (form?.dirty && !await this.writeActivity(activity, form)) return false;
       }
-      if (this.forms().get(activity.id)?.controls.pricing.dirty) {
-        await this.savePricing(activity);
-        if (this.forms().get(activity.id)?.controls.pricing.dirty) return false;
-      }
+      return !this.hasUnsavedEdits();
+    } finally {
+      this.savingActivity.set(false);
     }
-    return !this.hasUnsavedEdits();
+  }
+
+  async saveActivity(activity: OfferActivity): Promise<boolean> {
+    if (!this.editable() || this.isMutating()) return false;
+    this.savingActivity.set(true);
+    try {
+      return await this.writeActivity(activity, this.formFor(activity.id));
+    } finally {
+      this.savingActivity.set(false);
+    }
+  }
+
+  private async writeActivity(activity: OfferActivity, form: ActivitySectionsForm): Promise<boolean> {
+    if (form.invalid) {
+      form.markAllAsTouched();
+      return false;
+    }
+
+    // The caller holds the save lock. The awaited writes determine when to proceed.
+    if (form.controls.measurements.dirty && !await this.writeMeasurements(activity, form)) return false;
+    if (form.controls.pricing.dirty && !await this.writePricing(activity, form)) return false;
+    return !form.dirty;
   }
 
   discardEdits(): void {
@@ -218,37 +246,26 @@ export class OfferSelectedActivitiesComponent {
     return form;
   }
 
-  async saveMeasurements(activity: OfferActivity): Promise<void> {
-    const form = this.formFor(activity.id);
-    if (!this.editable() || form.controls.measurements.invalid || this.isMutating()) {
-      form.controls.measurements.markAllAsTouched();
-      return;
-    }
-
+  private async writeMeasurements(activity: OfferActivity, form: ActivitySectionsForm): Promise<boolean> {
     this.clearFeedback();
+    const changes = activity.sections.map((section, index) => ({
+      sectionId: section.id,
+      requestedMeasurement: form.controls.measurements.controls[index].getRawValue()
+    }));
     try {
       await this.offersService.updateActivityMeasurements({
-        siteId: this.siteId(),
-        offerId: this.offerId(),
-        offerActivityId: activity.id,
-        sectionMeasurements: activity.sections.map((section, index) => ({
-          sectionId: section.id,
-          requestedMeasurement:
-            form.controls.measurements.controls[index].getRawValue()
-        }))
+        siteId: this.siteId(), offerId: this.offerId(), offerActivityId: activity.id, sectionMeasurements: changes
       });
-      for (const control of form.controls.measurements.controls) {
-        control.markAsPristine();
-      }
-      this.reconcileForms(
-        this.activities(),
-        this.editable(),
-        untracked(() => this.forms())
-      );
-      this.feedbackMessage.set(`Measurements saved for ${activity.name}.`);
     } catch (error) {
-      this.errorMessage.set(getOfferError(error));
+      const saved = await this.fetchSavedSections(activity.id);
+      if (!changes.every(change => saved.get(change.sectionId)?.requestedMeasurement === change.requestedMeasurement)) {
+        this.errorMessage.set(getOfferError(error));
+        return false;
+      }
     }
+    for (const control of form.controls.measurements.controls) control.markAsPristine();
+    this.feedbackMessage.set(`Measurements saved for ${activity.name}.`);
+    return true;
   }
 
   async savePricing(activity: OfferActivity): Promise<void> {
@@ -257,33 +274,47 @@ export class OfferSelectedActivitiesComponent {
       form.controls.pricing.markAllAsTouched();
       return;
     }
+    this.savingActivity.set(true);
+    try {
+      await this.writePricing(activity, form);
+    } finally {
+      this.savingActivity.set(false);
+    }
+  }
 
+  private async writePricing(activity: OfferActivity, form: ActivitySectionsForm): Promise<boolean> {
     this.clearFeedback();
+    const changes = activity.sections.map((section, index) => {
+      const { pricingMode, priceAmount } = form.controls.pricing.controls[index].getRawValue();
+      return {
+        sectionId: section.id, pricingMode,
+        priceAmount: pricingMode === 'fixed' || pricingMode === 'per-measurement' ? priceAmount : null
+      };
+    });
     try {
       await this.offersService.updateActivitySectionPricing({
-        siteId: this.siteId(),
-        offerId: this.offerId(),
-        offerActivityId: activity.id,
-        sectionPricing: activity.sections.map((section, index) => {
-          const value = form.controls.pricing.controls[index].getRawValue();
-          return {
-            sectionId: section.id,
-            pricingMode: value.pricingMode,
-            priceAmount:
-              value.pricingMode === 'fixed' ||
-              value.pricingMode === 'per-measurement'
-                ? value.priceAmount
-                : null
-          };
-        })
+        siteId: this.siteId(), offerId: this.offerId(), offerActivityId: activity.id, sectionPricing: changes
       });
-      for (const pricingForm of form.controls.pricing.controls) {
-        pricingForm.markAsPristine();
-      }
-      this.feedbackMessage.set(`Activity pricing saved for ${activity.name}.`);
     } catch (error) {
-      this.errorMessage.set(getOfferError(error));
+      const saved = await this.fetchSavedSections(activity.id);
+      if (!changes.every(change => {
+        const section = saved.get(change.sectionId);
+        return section?.pricingMode === change.pricingMode && section?.priceAmount === change.priceAmount;
+      })) {
+        this.errorMessage.set(getOfferError(error));
+        return false;
+      }
     }
+    for (const pricingForm of form.controls.pricing.controls) pricingForm.markAsPristine();
+    this.feedbackMessage.set(`Activity pricing saved for ${activity.name}.`);
+    return true;
+  }
+
+  private async fetchSavedSections(activityId: string): Promise<ReadonlyMap<string, OfferActivitySection>> {
+    const offer = await this.offersService.fetchOffer(this.siteId(), this.offerId()).catch(() => null);
+    if (offer) await this.offersService.refreshOfferWorkspace(offer.siteId, offer.id).catch(() => undefined);
+    const sections = offer?.activities.find(activity => activity.id === activityId)?.sections;
+    return new Map(sections?.map(section => [section.id, section] as const));
   }
 
   onPricingModeChange(activityId: string, sectionIndex: number): void {
@@ -347,8 +378,8 @@ export class OfferSelectedActivitiesComponent {
     );
   }
 
-  async openProductSelection(requirement: OfferProductRequirement): Promise<void> {
-    if (!this.editable() || this.isMutating()) return;
+  async openProductSelection(requirement: OfferProductRequirement): Promise<boolean> {
+    if (!this.editable() || this.isMutating()) return false;
     if (
       requirement.productLine &&
       !this.hasAuthoritativePriceState(requirement.productLine)
@@ -356,7 +387,7 @@ export class OfferSelectedActivitiesComponent {
       this.errorMessage.set(
         'Product replacement is unavailable until selected-price state can be loaded.'
       );
-      return;
+      return false;
     }
 
     this.clearFeedback();
@@ -379,21 +410,23 @@ export class OfferSelectedActivitiesComponent {
           : false
       }
     });
-    if (await firstValueFrom(dialogRef.afterClosed())) {
+    const saved = await firstValueFrom(dialogRef.afterClosed()) === true;
+    if (saved) {
       this.feedbackMessage.set(
         `Exact Product saved for ${requirement.productTypeName}.`
       );
     }
+    return saved;
   }
 
-  async confirmClearProduct(requirement: OfferProductRequirement): Promise<void> {
+  async confirmClearProduct(requirement: OfferProductRequirement): Promise<boolean> {
     const line = requirement.productLine;
-    if (!line || !this.editable() || this.isMutating()) return;
+    if (!line || !this.editable() || this.isMutating()) return false;
     if (!this.hasAuthoritativePriceState(line)) {
       this.errorMessage.set(
         'Product clearing is unavailable until selected-price state can be loaded.'
       );
-      return;
+      return false;
     }
 
     const dialogRef = this.dialog.open<
@@ -412,7 +445,7 @@ export class OfferSelectedActivitiesComponent {
         hasSelectedPrice: this.hasSelectedPrice(line)
       }
     });
-    if (!(await firstValueFrom(dialogRef.afterClosed()))) return;
+    if (!(await firstValueFrom(dialogRef.afterClosed()))) return false;
 
     this.clearFeedback();
     try {
@@ -424,10 +457,12 @@ export class OfferSelectedActivitiesComponent {
       this.feedbackMessage.set(
         `Exact Product cleared from ${requirement.productTypeName}.`
       );
+      return true;
     } catch (error) {
       this.errorMessage.set(
         getOfferError(error, 'The Product selection could not be cleared.')
       );
+      return false;
     }
   }
 

@@ -1,5 +1,13 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .matrix-scroll {
   overflow: auto;
+  box-sizing: border-box;
+  max-inline-size: 100%;
   max-block-size: min(60vh, 46rem);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: .75rem;

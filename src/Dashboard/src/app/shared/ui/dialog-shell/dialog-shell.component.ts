@@ -31,6 +31,7 @@ export class DialogShellComponent {
   readonly subtitle = input<string | null>(null);
   readonly closeAriaLabel = input<string | null>(null);
   readonly closeDisabled = input(false);
+  readonly closeAction = input<() => void>();
 
   readonly resolvedEyebrow = computed(
     () => this.eyebrow() ?? this.dialogData?.eyebrow ?? null

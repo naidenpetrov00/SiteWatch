@@ -2,8 +2,9 @@
   [title]="data.item ? 'Edit Manual Item' : 'Add Manual Item'"
   closeAriaLabel="Close"
   [closeDisabled]="isSaving()"
+  [closeAction]="close"
 >
-  <form [id]="formId" [formGroup]="form" novalidate (ngSubmit)="submit()">
+  <form [id]="formId" [formGroup]="form" [attr.inert]="isSaving() ? '' : null" novalidate (ngSubmit)="submit()">
     <mat-form-field appearance="outline">
       <mat-label>Type</mat-label>
       <mat-select formControlName="kind">

@@ -312,6 +312,7 @@ export interface OfferPricingRequirement {
 }
 
 export interface OfferPricingProductRow {
+  exactSelectedLineTotal?: string | null;
   exactSelectedRequiredTotal?: string | null;
   exactSelectedOptionalTotal?: string | null;
   offerProductLineId: string;

@@ -5,7 +5,7 @@ import {
   injectMutation,
   injectQuery
 } from '@tanstack/angular-query-experimental';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 
 import { buildApiUrl } from '../../../core/api/api-url';
 import { DataTableState } from '../../../shared/data-table/data-table.types';
@@ -142,12 +142,7 @@ export class OffersService {
     const route = this.detailRoute();
     return {
       queryKey: this.detailsQueryKey(route.siteId, route.offerId),
-      queryFn: () =>
-        firstValueFrom(
-          this.http.get<OfferDetails>(
-            buildApiUrl(`/sites/${route.siteId}/offers/${route.offerId}`)
-          )
-        ),
+      queryFn: () => this.fetchOffer(route.siteId, route.offerId),
       enabled: route.siteId.length > 0 && route.offerId.length > 0
     };
   });
@@ -180,21 +175,23 @@ export class OffersService {
     };
   });
 
+  private readonly pausedOnlineOptions = signal<ReadonlyMap<string, { issuing: boolean }>>(new Map());
+
   readonly onlinePriceCollectionOptionsQuery = injectQuery<
     OfferOnlinePriceCollectionOptions
   >(() => {
     const route = this.detailRoute();
     return {
       queryKey: this.onlineCollectionOptionsKey(route.siteId, route.offerId),
-      queryFn: () => firstValueFrom(
-        this.http.get<OfferOnlinePriceCollectionOptions>(
-          buildApiUrl(
-            `/sites/${route.siteId}/offers/${route.offerId}/pricing/online-price-collections/options`
-          )
-        )
-      ),
-      enabled: route.siteId.length > 0 && route.offerId.length > 0 &&
-        this.offerDetailsQuery.data()?.status === 'Draft'
+      queryFn: ({ signal }) => {
+        if (signal.aborted || !this.canLoadOnlinePriceOptions(route)) {
+          return Promise.reject(new Error('Online price options are unavailable while this offer is being issued.'));
+        }
+        return firstValueFrom(this.http.get<OfferOnlinePriceCollectionOptions>(
+          buildApiUrl(`/sites/${route.siteId}/offers/${route.offerId}/pricing/online-price-collections/options`)
+        ).pipe(takeUntil(fromEvent(signal, 'abort'))));
+      },
+      enabled: this.canLoadOnlinePriceOptions()
     };
   });
 
@@ -294,7 +291,7 @@ export class OffersService {
             { reviewVersion, proposalFields }
           )
         ),
-      onSuccess: async (_, request) =>
+      onSettled: async (_, __, request) =>
         this.invalidateOfferWorkspace(request.siteId, request.offerId)
     })
   );
@@ -690,8 +687,19 @@ export class OffersService {
     ));
   }
 
-  fetchOffer(siteId: string, offerId: string): Promise<OfferDetails> {
-    return firstValueFrom(this.http.get<OfferDetails>(buildApiUrl(`/sites/${siteId}/offers/${offerId}`)));
+  async fetchOffer(siteId: string, offerId: string): Promise<OfferDetails> {
+    const key = `${siteId}/${offerId}`;
+    const pause = this.pausedOnlineOptions().get(key);
+    const offer = await firstValueFrom(this.http.get<OfferDetails>(buildApiUrl(`/sites/${siteId}/offers/${offerId}`)));
+    if (pause && !pause.issuing && pause === this.pausedOnlineOptions().get(key)) {
+      this.queryClient.setQueryData(this.detailsQueryKey(siteId, offerId), offer);
+      this.pausedOnlineOptions.update(pauses => {
+        const remaining = new Map(pauses);
+        remaining.delete(key);
+        return remaining;
+      });
+    }
+    return offer;
   }
 
   refreshOfferList(siteId: string): Promise<void> {
@@ -826,7 +834,32 @@ export class OffersService {
   }
 
   async refreshOnlinePriceCollectionOptions(): Promise<void> {
-    await this.onlinePriceCollectionOptionsQuery.refetch();
+    if (this.canLoadOnlinePriceOptions()) await this.onlinePriceCollectionOptionsQuery.refetch();
+  }
+
+  private canLoadOnlinePriceOptions({ siteId, offerId } = this.detailRoute()): boolean {
+    const offer = this.offerDetailsQuery.data();
+    return !!siteId && !!offerId && offer?.id === offerId && offer.siteId === siteId && offer.status === 'Draft'
+      && !this.pausedOnlineOptions().has(`${siteId}/${offerId}`);
+  }
+
+  async pauseOnlinePriceOptions(siteId: string, offerId: string): Promise<void> {
+    this.pausedOnlineOptions.update(pauses => new Map(pauses).set(`${siteId}/${offerId}`, { issuing: true }));
+    await this.queryClient.cancelQueries({ queryKey: this.onlineCollectionOptionsKey(siteId, offerId), exact: true });
+  }
+
+  async reconcileOnlinePriceOptions(siteId: string, offerId: string): Promise<void> {
+    const key = `${siteId}/${offerId}`;
+    const pause = this.pausedOnlineOptions().get(key);
+    const offer = await this.fetchOffer(siteId, offerId).catch(() => null);
+    if (!pause || pause !== this.pausedOnlineOptions().get(key)) return;
+    if (offer) this.queryClient.setQueryData(this.detailsQueryKey(siteId, offerId), offer);
+    this.pausedOnlineOptions.update(pauses => {
+      const remaining = new Map(pauses);
+      if (offer) remaining.delete(key);
+      else remaining.set(key, { issuing: false });
+      return remaining;
+    });
   }
 
   async refreshPricingAfterListingMetadata(

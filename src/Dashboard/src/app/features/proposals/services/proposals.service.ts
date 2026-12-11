@@ -14,6 +14,8 @@ import type { InitialProposalFields } from '../../offers/models/offer.models';
 import {
   CreateProposalResponse,
   ProposalDetails,
+  ProposalIssueFields,
+  ProposalIssueReview,
   ProposalPdfAccess,
   ProposalRevisionReview,
   ProposalSummary,
@@ -102,7 +104,7 @@ export class ProposalsService {
           { validUntil, publicNotes, paymentTerms, changeSummary }
         )
       ),
-    onSuccess: async (_, request) =>
+    onSettled: async (_, __, request) =>
       this.queryClient.invalidateQueries({
         queryKey: this.detailKey(request.siteId, request.proposalId)
       })
@@ -110,15 +112,16 @@ export class ProposalsService {
 
   readonly issueMutation = injectMutation<void, Error, ProposalDetailRoute & {
     reviewVersion: string;
+    fields?: ProposalIssueFields;
     workingOfferId?: string | null;
   }>(
     () => ({
       mutationKey: ['proposals', 'issue'],
-      mutationFn: ({ siteId, proposalId, reviewVersion }) =>
+      mutationFn: ({ siteId, proposalId, reviewVersion, fields }) =>
         firstValueFrom(
           this.http.patch<void>(
             buildApiUrl(`/sites/${siteId}/proposals/${proposalId}/issue`),
-            { reviewVersion }
+            { reviewVersion, fields }
           )
         ),
       onSettled: async (_, __, route) =>
@@ -154,8 +157,15 @@ export class ProposalsService {
     return this.updateMetadataMutation.mutateAsync(request);
   }
 
-  issue(siteId: string, proposalId: string, reviewVersion: string, workingOfferId?: string | null): Promise<void> {
-    return this.issueMutation.mutateAsync({ siteId, proposalId, reviewVersion, workingOfferId });
+  issue(siteId: string, proposalId: string, reviewVersion: string, workingOfferId?: string | null,
+    fields?: ProposalIssueFields): Promise<void> {
+    return this.issueMutation.mutateAsync({ siteId, proposalId, reviewVersion, workingOfferId, fields });
+  }
+
+  reviewIssue(siteId: string, proposalId: string): Promise<ProposalIssueReview> {
+    return firstValueFrom(this.http.get<ProposalIssueReview>(
+      this.proposalUrl(siteId, proposalId, 'issue-review')
+    ));
   }
 
   async startRevision(siteId: string, proposalId: string, changeRequestId?: string): Promise<CreateProposalResponse> {

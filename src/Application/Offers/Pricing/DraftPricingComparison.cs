@@ -33,8 +33,10 @@ public sealed record DraftPricingReviewRow(
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal? CurrentCommercialTotal,
     IReadOnlyList<DraftPriceOption> Options, DraftPriceOption? Proposed, bool ChangesSelection)
 {
+    public Guid? CurrentObservationId { get; init; }
     public decimal RequiredQuantity { get; init; }
     public decimal OptionalQuantity { get; init; }
+    public string QuantityUnit { get; init; } = "items";
 }
 
 /// <summary>Identifies the draft rows a supplier cannot price.</summary>

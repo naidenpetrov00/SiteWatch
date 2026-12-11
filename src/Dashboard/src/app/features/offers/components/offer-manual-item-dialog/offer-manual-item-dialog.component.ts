@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -15,6 +15,7 @@ export interface OfferManualItemDialogData {
   siteId: string;
   offerId: string;
   item?: OfferManualItem;
+  kind?: OfferManualItemKind;
 }
 
 @Component({
@@ -41,16 +42,26 @@ export class OfferManualItemDialogComponent {
   readonly errorMessage = signal<string | null>(null);
   readonly isSaving = this.offersService.saveManualItemMutation.isPending;
   readonly form = this.formBuilder.group({
-    kind: this.formBuilder.control<OfferManualItemKind>(this.data.item?.kind ?? 'activity'),
+    kind: this.formBuilder.control<OfferManualItemKind>(this.data.item?.kind ?? this.data.kind ?? 'activity'),
     name: [this.data.item?.name ?? '', [nonblank(), Validators.maxLength(200)]],
     quantity: [this.data.item?.quantity ?? '', [Validators.required, decimalInput(4, false)]],
     unit: [this.data.item?.unit ?? '', [nonblank(), Validators.maxLength(32)]],
     unitPrice: [this.data.item?.unitPrice ?? '', [Validators.required, decimalInput(2, true)]]
   }, { validators: manualItemPrice() });
 
-  close(): void {
-    this.dialogRef.close(false);
+  constructor() {
+    this.dialogRef.disableClose = true;
   }
+
+  @HostListener('window:beforeunload', ['$event'])
+  beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.form.dirty || this.isSaving()) event.preventDefault();
+  }
+
+  readonly close = (): void => {
+    if (this.isSaving()) return;
+    if (!this.form.dirty || window.confirm('Discard the changes to this item?')) this.dialogRef.close(false);
+  };
 
   async submit(): Promise<void> {
     if (this.form.invalid || this.isSaving()) {
@@ -60,7 +71,6 @@ export class OfferManualItemDialogComponent {
 
     const value = this.form.getRawValue();
     this.errorMessage.set(null);
-    this.dialogRef.disableClose = true;
     try {
       await this.offersService.saveManualItemMutation.mutateAsync({
         siteId: this.data.siteId,
@@ -77,7 +87,6 @@ export class OfferManualItemDialogComponent {
       this.dialogRef.close(true);
     } catch (error) {
       this.errorMessage.set(getOfferError(error, 'The manual item could not be saved.'));
-      this.dialogRef.disableClose = false;
     }
   }
 }

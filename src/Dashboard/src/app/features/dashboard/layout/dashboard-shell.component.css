@@ -6,6 +6,7 @@
 .dashboard-shell {
   min-height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   background: var(--mat-sys-surface);
 }
@@ -188,6 +189,7 @@ button.dashboard-shell__menu-item {
 }
 
 .dashboard-shell__content {
+  min-inline-size: 0;
   padding: 24px;
 }
 

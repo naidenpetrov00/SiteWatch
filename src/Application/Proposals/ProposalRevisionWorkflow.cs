@@ -27,6 +27,16 @@ public sealed record DiscardProposalRevisionCommand(Guid SiteId, Guid ProposalId
 public sealed record ProposalRevisionReviewQuery(Guid SiteId, Guid ProposalId)
     : IRequest<ProposalRevisionReviewDto>;
 
+/// <summary>Reads the saved proposal and all conditions that will be verified when issuing it.</summary>
+[Authorize(Roles = UserRoles.Administrator)]
+public sealed record ProposalIssueReviewQuery(Guid SiteId, Guid ProposalId) : IRequest<ProposalIssueReviewDto>;
+
+/// <summary>The saved values and current issuing conditions for a proposal draft.</summary>
+public sealed record ProposalIssueReviewDto(string Version, DateOnly? MinimumValidUntil,
+    ProposalIssueFields Fields, string RecipientUserId, string RecipientDisplayName, string RecipientEmail, string? Total,
+    bool IsPartial, IReadOnlyList<string> BlockingReasons, IReadOnlyList<string> Warnings,
+    ProposalRevisionReviewDto? Revision);
+
 /// <summary>Submits the recipient's requested changes for an issued revision.</summary>
 [Authorize]
 public sealed record RequestProposalChangesCommand(Guid SiteId, Guid ProposalId, string Comment)
@@ -60,6 +70,7 @@ public sealed record ProposalRevisionReviewDto(
     ProposalChangeRequestDto? LinkedRequest, ProposalChangeRequestDto? LatestRequest)
 {
     public ProposalRevisionDifferenceDto? Difference { get; init; }
+    public IReadOnlyList<string> CommercialBlockingReasons { get; init; } = [];
 }
 
 /// <summary>Shows a changed, added, or removed commercial position.</summary>
@@ -102,6 +113,7 @@ public sealed class ProposalRevisionWorkflowHandler(IProposalService proposals) 
     IRequestHandler<LinkProposalChangeRequestCommand>,
     IRequestHandler<DiscardProposalRevisionCommand>,
     IRequestHandler<ProposalRevisionReviewQuery, ProposalRevisionReviewDto>,
+    IRequestHandler<ProposalIssueReviewQuery, ProposalIssueReviewDto>,
     IRequestHandler<RequestProposalChangesCommand, ClientProposalDetailsDto>,
     IRequestHandler<WithdrawProposalChangesCommand, ClientProposalDetailsDto>,
     IRequestHandler<ClarifyProposalChangesCommand>
@@ -117,6 +129,9 @@ public sealed class ProposalRevisionWorkflowHandler(IProposalService proposals) 
 
     public Task<ProposalRevisionReviewDto> Handle(ProposalRevisionReviewQuery request, CancellationToken token) =>
         proposals.ReviewRevisionAsync(request, token);
+
+    public Task<ProposalIssueReviewDto> Handle(ProposalIssueReviewQuery request, CancellationToken token) =>
+        proposals.ReviewIssueAsync(request, token);
 
     public Task<ClientProposalDetailsDto> Handle(RequestProposalChangesCommand request, CancellationToken token) =>
         proposals.RequestChangesAsync(request, token);

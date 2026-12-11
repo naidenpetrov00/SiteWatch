@@ -1,8 +1,10 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
+  Injector,
   computed,
   effect,
   inject,
@@ -24,10 +26,6 @@ import {
   OfferArchiveConfirmDialogData
 } from '../components/offer-archive-confirm-dialog/offer-archive-confirm-dialog.component';
 import { OfferActivityBrowserComponent } from '../components/offer-activity-browser/offer-activity-browser.component';
-import {
-  OfferFinalizeConfirmDialogComponent,
-  OfferFinalizeConfirmDialogData
-} from '../components/offer-finalize-confirm-dialog/offer-finalize-confirm-dialog.component';
 import { OfferPricingMatrixComponent } from '../components/offer-pricing-matrix/offer-pricing-matrix.component';
 import { OfferCommercialSummaryComponent } from '../components/offer-commercial-summary/offer-commercial-summary.component';
 import {
@@ -36,21 +34,19 @@ import {
 } from '../components/offer-manual-item-dialog/offer-manual-item-dialog.component';
 import { OfferManualItemsComponent } from '../components/offer-manual-items/offer-manual-items.component';
 import { OfferSelectedActivitiesComponent } from '../components/offer-selected-activities/offer-selected-activities.component';
-import { OfferManualItem } from '../models/offer.models';
+import { OfferManualItem, OfferManualItemKind } from '../models/offer.models';
 import { OffersService } from '../services/offers.service';
 import { getOfferError } from '../utils/offer-error';
 import { ProposalsService } from '../../proposals/services/proposals.service';
 import { getProposalError } from '../../proposals/utils/proposal-error';
 import { ProposalChangeRequestComponent } from '../../proposals/components/proposal-change-request.component';
 import { ProposalReviewDialogComponent, ProposalReviewDialogData } from '../../proposals/components/proposal-review-dialog.component';
-import { DraftSupplierComparisonComponent } from '../components/offer-pricing-matrix/draft-supplier-comparison.component';
 import { OfferUnsavedEditsDialogComponent, UnsavedEditsChoice } from '../components/offer-unsaved-edits-dialog/offer-unsaved-edits-dialog.component';
 import { DOCUMENT } from '@angular/common';
 
 @Component({
   selector: 'app-offer-workspace-page',
   imports: [
-    DraftSupplierComparisonComponent,
     MatButtonModule,
     MatDialogModule,
     MatFormFieldModule,
@@ -71,23 +67,27 @@ import { DOCUMENT } from '@angular/common';
 export class OfferWorkspacePage {
   private readonly offersService = inject(OffersService);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly dialog = inject(MatDialog);
   private readonly formBuilder = inject(FormBuilder);
   private readonly proposalsService = inject(ProposalsService);
   private readonly router = inject(Router);
   private configuredOfferId: string | null = null;
-  private reviewedFromUrl = false;
+  private reviewedFromUrl: string | null = null;
   private revisionRefreshKey = '';
   private navigationDecision: Promise<boolean> | null = null;
 
   readonly review = input<string>();
   readonly compareOpen = signal(false);
+  readonly productChanging = signal(false);
+  readonly pricingFocus = signal<string | undefined>(undefined);
   readonly catalogueOpen = signal(false);
   readonly savingEdits = signal(false);
   readonly reviewOpen = signal(false);
-  readonly compare = viewChild(DraftSupplierComparisonComponent);
-  readonly compareButton = viewChild<ElementRef<HTMLButtonElement>>('compareButton');
-  readonly backFromCompare = viewChild<ElementRef<HTMLButtonElement>>('backFromCompare');
+  readonly compare = computed(() => this.pricingMatrix()?.comparison());
+  readonly compareButton = viewChild('compareButton', { read: ElementRef<HTMLButtonElement> });
+  readonly backFromCompare = viewChild('backFromCompare', { read: ElementRef<HTMLButtonElement> });
+  readonly activityBrowser = viewChild(OfferActivityBrowserComponent);
   readonly catalogue = viewChild<ElementRef<HTMLElement>>('catalogue');
   readonly readiness = computed(() => this.offersService.finalizationReadinessQuery.data());
   readonly changedRows = computed(() => new Set(
@@ -118,6 +118,9 @@ export class OfferWorkspacePage {
   readonly pricingMatrix = viewChild(OfferPricingMatrixComponent);
   readonly commercialSummary = viewChild(OfferCommercialSummaryComponent);
   readonly selectedActivities = viewChild(OfferSelectedActivitiesComponent);
+  readonly editorsLocked = computed(() => this.savingEdits() || this.isSaving()
+    || !!this.selectedActivities()?.isMutating() || !!this.commercialSummary()?.isMutating()
+    || !!this.pricingMatrix()?.isMutating());
   readonly pageMessage = signal<string | null>(null);
   readonly pageError = signal<string | null>(null);
   readonly proposals = computed(
@@ -152,8 +155,9 @@ export class OfferWorkspacePage {
         ? this.revisionDraft()?.historyOfferId ?? '' : this.offerId())
     );
     effect(() => {
-      if (this.review() === '1' && this.canReview() && !this.reviewedFromUrl) {
-        this.reviewedFromUrl = true;
+      const offer = this.offer();
+      if (offer && this.review() === '1' && this.canReview() && this.reviewedFromUrl !== offer.id) {
+        this.reviewedFromUrl = offer.id;
         untracked(() => void this.openReview());
       }
     });
@@ -226,44 +230,6 @@ export class OfferWorkspacePage {
     }
   }
 
-  async confirmFinalize(): Promise<void> {
-    const offer = this.offer();
-    if (!offer || offer.revisionProposalId || offer.status !== 'Draft' || this.isFinalizing()) {
-      return;
-    }
-
-    if (!await this.resolveUnsaved()) return;
-    if (this.isSaving() || this.isArchiving() ||
-        this.pricingMatrix()?.isMutating() ||
-        this.commercialSummary()?.isMutating() ||
-        this.selectedActivities()?.isMutating() ||
-        this.isManualItemMutating() ||
-        this.offersService.addActivityMutation.isPending()) {
-      this.pageError.set('Wait for the current Offer change to finish before finalizing.');
-      return;
-    }
-
-    this.clearFeedback();
-    const dialogRef = this.dialog.open<
-      OfferFinalizeConfirmDialogComponent,
-      OfferFinalizeConfirmDialogData,
-      boolean
-    >(OfferFinalizeConfirmDialogComponent, {
-      autoFocus: false,
-      ariaLabel: `Finalize Offer ${offer.numberId}`,
-      width: '38rem',
-      maxWidth: 'calc(100vw - 2rem)',
-      data: {
-        siteId: this.siteId(),
-        offerId: this.offerId(),
-        offerNumber: offer.numberId
-      }
-    });
-    if (await firstValueFrom(dialogRef.afterClosed())) {
-      this.pageMessage.set('Offer finalized.');
-    }
-  }
-
   async confirmArchive(): Promise<void> {
     const offer = this.offer();
     if (!offer || offer.revisionProposalId || offer.status === 'Archived' || !await this.resolveUnsaved()) {
@@ -294,22 +260,23 @@ export class OfferWorkspacePage {
     }
   }
 
-  onActivityAdded(): void {
+  onActivityAdded(activityId: string): void {
+    this.catalogueOpen.set(false);
     this.pageError.set(null);
-    this.pageMessage.set(
-      'Activity requirements were snapshotted. Select an exact Product for each requirement.'
-    );
+    this.pageMessage.set('Activity added.');
+    afterNextRender(() => this.focusActivityEditor(activityId), { injector: this.injector });
   }
 
-  async openManualItemDialog(item?: OfferManualItem): Promise<void> {
+  async openManualItemDialog(item?: OfferManualItem, kind: OfferManualItemKind = 'activity'): Promise<void> {
     if (!this.isDraft() || this.isManualItemMutating() || this.isFinalizing()) return;
 
     const dialogRef = this.dialog.open<OfferManualItemDialogComponent, OfferManualItemDialogData, boolean>(
       OfferManualItemDialogComponent, {
-        ariaLabel: item ? 'Edit Manual Item' : 'Add Manual Item',
+        ariaLabel: item ? `Edit ${item.name}` : kind === 'product' ? 'Add Material' : 'Add Manual Activity',
         width: '32rem',
         maxWidth: 'calc(100vw - 2rem)',
-        data: { siteId: this.siteId(), offerId: this.offerId(), item }
+        closeOnNavigation: false,
+        data: { siteId: this.siteId(), offerId: this.offerId(), item, kind }
       }
     );
     if (await firstValueFrom(dialogRef.afterClosed())) {
@@ -334,12 +301,12 @@ export class OfferWorkspacePage {
 
   async openReview(): Promise<void> {
     const offer = this.offer();
-    if (!offer || !this.canReview() || this.reviewOpen() || !await this.resolveUnsaved()) return;
+    if (!offer || !this.canReview() || this.reviewOpen() || !await this.resolveUnsaved() || this.reviewOpen()) return;
     this.reviewOpen.set(true);
     this.clearFeedback();
     const ref = this.dialog.open<ProposalReviewDialogComponent, ProposalReviewDialogData, string>(
       ProposalReviewDialogComponent, {
-        width: '42rem', maxWidth: 'calc(100vw - 2rem)',
+        width: '42rem', maxWidth: 'calc(100vw - 2rem)', closeOnNavigation: false,
         data: offer.revisionProposalId
           ? { siteId: offer.siteId, proposalId: offer.revisionProposalId, revision: true }
           : { siteId: offer.siteId, offerId: offer.id }
@@ -349,18 +316,46 @@ export class OfferWorkspacePage {
     if (issued) await this.openProposal(issued);
   }
 
-  async showComparison(): Promise<void> {
+  async showComparison(targetId?: string): Promise<void> {
     if (!await this.resolveUnsaved()) return;
     this.clearFeedback();
+    this.pricingFocus.set(targetId);
     this.compareOpen.set(true);
-    requestAnimationFrame(() => this.backFromCompare()?.nativeElement.focus());
+    afterNextRender(() => {
+      if (!this.compareOpen()) return;
+      if (!targetId || !this.focusPricingRow(targetId)) this.backFromCompare()?.nativeElement.focus();
+    }, { injector: this.injector });
   }
 
-  async closeComparison(applied = false): Promise<void> {
-    if (!applied && !await this.resolveUnsaved()) return;
+  async closeComparison(): Promise<void> {
+    if (!await this.resolveUnsaved()) return;
     this.compareOpen.set(false);
-    if (applied) this.pageMessage.set('Retailer selections applied.');
-    requestAnimationFrame(() => this.compareButton()?.nativeElement.focus());
+    afterNextRender(() => {
+      if (!this.compareOpen()) this.compareButton()?.nativeElement.focus();
+    }, { injector: this.injector });
+  }
+
+  private focusPricingRow(targetId: string): boolean {
+    const row = this.document.getElementById(targetId);
+    row?.focus();
+    return !!row;
+  }
+
+  async chooseProduct(requirementId: string, clear = false): Promise<void> {
+    if (!this.isDraft() || this.productChanging() || this.compare()?.busy() || this.editorsLocked()) return;
+    const requirement = this.offer()?.activities.flatMap(activity => activity.sections)
+      .flatMap(section => section.productRequirements).find(item => item.id === requirementId);
+    const activities = this.selectedActivities();
+    if (!requirement || !activities) return;
+    this.productChanging.set(true);
+    this.clearFeedback();
+    try {
+      const saved = clear ? await activities.confirmClearProduct(requirement) : await activities.openProductSelection(requirement);
+      if (saved) await this.compare()?.refreshAfterProductChange();
+      else if (activities.errorMessage()) this.pageError.set(activities.errorMessage());
+    } finally {
+      this.productChanging.set(false);
+    }
   }
 
   showCatalogue(): void {
@@ -368,18 +363,18 @@ export class OfferWorkspacePage {
     requestAnimationFrame(() => this.catalogue()?.nativeElement.querySelector('input')?.focus());
   }
 
-  focusActivity(activityNumberId: number): void {
-    const activity = this.offer()?.activities.find(item => item.activityNumberId === activityNumberId);
-    if (!activity) return;
-    const element = this.document.getElementById(`activity-${activity.id}`) as HTMLDetailsElement | null;
-    if (!element) return;
-    element.open = true;
-    element.querySelector('summary')?.focus();
+  focusActivitySection(sectionId: string): void {
+    const activity = this.offer()?.activities.find(item => item.sections.some(section => section.id === sectionId));
+    if (activity) this.focusActivityEditor(activity.id, sectionId);
   }
 
-  focusMaterial(lineId: string): void {
-    const row = this.pricing()?.products.find(item => item.offerProductLineId === lineId);
-    if (row && this.isDraft()) this.pricingMatrix()?.openPriceEditor(row);
+  private focusActivityEditor(activityId: string, sectionId?: string): void {
+    const element = this.document.getElementById(`activity-${activityId}`) as HTMLDetailsElement | null;
+    if (!element) return;
+    element.open = true;
+    const target = sectionId ? this.document.getElementById(`activity-section-${sectionId}`) : element;
+    const inputs = sectionId ? '[name$="-price"], [role="combobox"]' : 'input, [role="combobox"]';
+    (target?.querySelector<HTMLElement>(inputs) ?? element.querySelector<HTMLElement>('summary'))?.focus();
   }
 
   async linkRevisionRequest(proposalId: string, requestId: string): Promise<void> {
@@ -406,22 +401,32 @@ export class OfferWorkspacePage {
   }
 
   canLeave(): Promise<boolean> {
-    return this.reviewOpen() ? Promise.resolve(false) : this.resolveUnsaved();
+    return this.reviewOpen() || this.dialog.openDialogs.some(ref => ref.componentInstance instanceof OfferManualItemDialogComponent)
+      ? Promise.resolve(false) : this.resolveUnsaved();
   }
 
   private resolveUnsaved(): Promise<boolean> {
-    if (this.navigationDecision) return this.navigationDecision;
     if (this.savingEdits() || this.isSaving() || this.isArchiving() || this.isFinalizing()
-      || this.compare()?.busy() || this.pricingMatrix()?.isMutating()
+      || this.productChanging() || this.compare()?.busy() || this.pricingMatrix()?.isMutating()
       || this.commercialSummary()?.isMutating() || this.selectedActivities()?.isMutating()
-      || this.isManualItemMutating() || this.offersService.addActivityMutation.isPending()) {
+      || this.isManualItemMutating() || this.offersService.addActivityMutation.isPending()
+      || this.activityBrowser()?.loadingActivityId()) {
       this.pageError.set('Wait for the current change to finish.');
       return Promise.resolve(false);
     }
+    if (this.navigationDecision) return this.navigationDecision;
     if (!this.hasUnsavedEdits()) return Promise.resolve(true);
 
     this.navigationDecision = this.confirmUnsaved().finally(() => this.navigationDecision = null);
     return this.navigationDecision;
+  }
+
+  editorSaveStatus(): string {
+    if (this.editorsLocked() || this.isManualItemMutating()) return 'Saving…';
+    if (!this.hasUnsavedEdits()) return 'Saved';
+    if (this.pageError() || this.selectedActivities()?.errorMessage() || this.commercialSummary()?.error()
+      || this.pricingMatrix()?.cellErrors().size) return 'Save failed';
+    return 'Unsaved changes';
   }
 
   private hasUnsavedEdits(): boolean {
@@ -434,7 +439,7 @@ export class OfferWorkspacePage {
     const result = await firstValueFrom(this.dialog.open<
       OfferUnsavedEditsDialogComponent, string, UnsavedEditsChoice
     >(OfferUnsavedEditsDialogComponent, {
-      width: '34rem', maxWidth: 'calc(100vw - 2rem)',
+      width: '34rem', maxWidth: 'calc(100vw - 2rem)', closeOnNavigation: false,
       data: this.compareOpen() ? 'Apply reviewed retailer selections before continuing, or discard your choices.'
         : 'Save your offer edits before continuing, or discard them.'
     }).afterClosed());
@@ -452,22 +457,31 @@ export class OfferWorkspacePage {
     this.savingEdits.set(true);
     try {
       const comparison = this.compare();
+      if (this.compareOpen() && this.pricingMatrix()?.hasUnsavedEdits()) {
+        if (await this.pricingMatrix()?.saveEdits() === false) return false;
+        if (comparison?.hasUnsavedEdits()) {
+          this.pageError.set('Review the updated retailer selections before continuing.');
+          return false;
+        }
+      }
       if (comparison?.hasUnsavedEdits()) {
         if (!comparison.canApply()) {
           this.pageError.set('Review the retailer selections before saving them.');
           return false;
         }
-        await comparison.apply();
-        return !comparison.hasUnsavedEdits() && !comparison.error();
+        return await comparison.apply();
       }
 
       if (this.metadataForm.dirty) await this.saveMetadata();
       if (this.metadataForm.dirty || await this.selectedActivities()?.saveEdits() === false) return false;
       if (this.commercialSummary()?.hasUnsavedEdits()) await this.commercialSummary()?.save();
       if (this.commercialSummary()?.hasUnsavedEdits()) return false;
-      return await this.pricingMatrix()?.saveEdits() !== false;
+      const pricesSaved = await this.pricingMatrix()?.saveEdits();
+      return pricesSaved !== false && !this.hasUnsavedEdits();
     } finally {
-      if (this.hasUnsavedEdits() && !this.pageError()) this.pageError.set('Some edits could not be saved.');
+      if (this.hasUnsavedEdits() && !this.pageError() && !this.compare()?.feedback()) {
+        this.pageError.set('Some edits could not be saved.');
+      }
       this.savingEdits.set(false);
     }
   }

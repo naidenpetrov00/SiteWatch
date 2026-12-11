@@ -1,10 +1,14 @@
 :host {
   display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .offer-pricing {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  min-inline-size: 0;
 }
 
 
@@ -15,5 +19,17 @@
 .offer-pricing__materials small { display: block; color: var(--mat-sys-on-surface-variant); }
 .offer-pricing__materials .changed { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
 .offer-pricing__missing { color: var(--sw-warning); }
-.offer-pricing__editor { margin-block-start: .75rem; }
-.offer-pricing__editor > summary { cursor: pointer; }
+
+.workspace-quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+
+.workspace-price-form {
+  display: grid;
+  gap: .35rem;
+  inline-size: min(13rem, 100%);
+}
+
+.workspace-price-form mat-form-field { min-inline-size: 0; }

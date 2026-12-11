@@ -60,6 +60,10 @@ public sealed class Proposals : EndpointGroupBase
             .WithName("ReviewProposalRevision")
             .WithSummary("Review the current draft and request before issuing a revision")
             .Produces<ProposalRevisionReviewDto>().Produces(404).Produces(409);
+        group.MapGet("/proposals/{proposalId:guid}/issue-review", ReviewIssue)
+            .WithName("ReviewProposalIssue")
+            .WithSummary("Review the saved proposal and issuing conditions")
+            .Produces<ProposalIssueReviewDto>().Produces(404).Produces(409);
         group.MapPut("/proposals/{proposalId:guid}/change-request", LinkChangeRequest)
             .WithName("LinkProposalChangeRequest")
             .WithSummary("Link the current open change request to a revision draft")
@@ -185,7 +189,7 @@ public sealed class Proposals : EndpointGroupBase
         IMediator mediator, Guid siteId, Guid proposalId, IssueProposalRequest? request,
         CancellationToken cancellationToken)
     {
-        await mediator.Send(new IssueProposalCommand(siteId, proposalId, request?.ReviewVersion), cancellationToken);
+        await mediator.Send(new IssueProposalCommand(siteId, proposalId, request?.ReviewVersion, request?.Fields), cancellationToken);
         return TypedResults.NoContent();
     }
 
@@ -201,6 +205,10 @@ public sealed class Proposals : EndpointGroupBase
     private static async Task<Ok<ProposalRevisionReviewDto>> ReviewRevision(
         IMediator mediator, Guid siteId, Guid proposalId, CancellationToken cancellationToken) =>
         TypedResults.Ok(await mediator.Send(new ProposalRevisionReviewQuery(siteId, proposalId), cancellationToken));
+
+    private static async Task<Ok<ProposalIssueReviewDto>> ReviewIssue(
+        IMediator mediator, Guid siteId, Guid proposalId, CancellationToken cancellationToken) =>
+        TypedResults.Ok(await mediator.Send(new ProposalIssueReviewQuery(siteId, proposalId), cancellationToken));
 
     private static async Task<NoContent> LinkChangeRequest(
         IMediator mediator, Guid siteId, Guid proposalId, LinkProposalChangeRequestRequest request,
@@ -408,7 +416,7 @@ public sealed class Proposals : EndpointGroupBase
         string? ChangeSummary = null);
 
     /// <summary>Provides the exact revision review accepted by the administrator.</summary>
-    public sealed record IssueProposalRequest(string? ReviewVersion);
+    public sealed record IssueProposalRequest(string? ReviewVersion, ProposalIssueFields? Fields = null);
 
     /// <summary>Selects an optional open customer request when starting a revision.</summary>
     public sealed record StartProposalRevisionRequest(Guid? ChangeRequestId);

@@ -1,16 +1,18 @@
-<app-dialog-shell [title]="data.revision ? 'Review Revision' : 'Review Proposal'">
+<app-dialog-shell [title]="data.revision ? 'Issue Revision' : 'Issue Proposal'"
+  [closeAction]="close" [closeDisabled]="busy()">
   @let draft = proposal();
   @let preview = preparation();
   @let revision = revisionReview();
+  @let saved = issueReview();
 
   @if (draft; as current) {
     <p>Proposal #{{ current.numberId }} · Revision {{ current.revisionNumber }}</p>
     <dl class="review-summary">
-      <div><dt>Saved recipient</dt><dd>{{ current.recipientDisplayName }} · {{ current.recipientEmail }}</dd></div>
-      <div><dt>{{ revision?.difference?.isPartial ? 'Partial total' : 'Total' }}</dt>
-        <dd>{{ money(revision ? revision.commercialTotals.total : current.exactTotals?.total) || 'Unavailable' }}</dd></div>
+      <div><dt>Saved recipient</dt><dd>{{ saved?.recipientDisplayName }} · {{ saved?.recipientEmail }}</dd></div>
+      <div><dt>{{ saved?.isPartial ? 'Partial total' : 'Total' }}</dt>
+        <dd>{{ money(saved?.total) || 'Unavailable' }}</dd></div>
       @if (revision?.difference; as difference) {
-        <div><dt>Difference from revision {{ revision?.baseRevisionNumber }}</dt><dd>{{ money(difference.exactDelta) || 'Unavailable' }}</dd></div>
+        <div><dt>Difference from revision {{ revision?.baseRevisionNumber }}</dt><dd>{{ differenceLabel(difference.exactDelta) }}</dd></div>
       }
     </dl>
   } @else if (preview; as current) {
@@ -19,54 +21,74 @@
         <div><dt>Primary client recipient</dt><dd>{{ recipient.displayName }} · {{ recipient.email }}</dd></div>
       }
       <div><dt>{{ current.readiness.requiredPricingComplete && current.readiness.optionalPricingComplete
-        && current.readiness.commercialTotals.activityPricingComplete ? 'Total' : 'Partial total' }}</dt>
+        && current.readiness.commercialTotals.activityPricingComplete && current.readiness.commercialTotals.productPricingComplete ? 'Total' : 'Partial total' }}</dt>
         <dd>{{ money(current.readiness.commercialTotals.exactTotals?.total) || 'Unavailable' }}</dd></div>
     </dl>
     @if (offer()?.status === 'Draft') {
-      <p>Preparing this proposal permanently finalizes the offer.</p>
+      <p>Issuing this proposal finalizes the offer and creates its PDF.</p>
     }
   }
 
   @if (draft || preview) {
-    <form class="review-fields" [formGroup]="form">
-      <mat-form-field appearance="outline">
-        <mat-label>Valid until</mat-label>
-        <input matInput type="date" formControlName="validUntil" required />
-        <mat-error>Enter a validity date.</mat-error>
-      </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>Payment terms</mat-label>
-        <textarea matInput formControlName="paymentTerms" maxlength="2000" rows="2"></textarea>
-      </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>Public notes</mat-label>
-        <textarea matInput formControlName="publicNotes" maxlength="2000" rows="2"></textarea>
-      </mat-form-field>
-      @if (data.revision) {
+    <form [formGroup]="form" (submit)="$event.preventDefault()">
+      <fieldset class="review-fields" [disabled]="busy()">
         <mat-form-field appearance="outline">
-          <mat-label>Change summary</mat-label>
-          <textarea matInput formControlName="changeSummary" maxlength="500" rows="2"></textarea>
+          <mat-label>Valid until</mat-label>
+          <input matInput type="date" formControlName="validUntil" [attr.min]="saved?.minimumValidUntil" required />
+          <mat-error>Enter a validity date.</mat-error>
         </mat-form-field>
-      }
+        @if (saved?.minimumValidUntil && form.controls.validUntil.value && !validDate()) {
+          <p class="review-error" role="alert">Set Valid until to today or a later date.</p>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>Payment terms</mat-label>
+          <textarea matInput formControlName="paymentTerms" maxlength="2000" rows="2"></textarea>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Public notes</mat-label>
+          <textarea matInput formControlName="publicNotes" maxlength="2000" rows="2"></textarea>
+        </mat-form-field>
+        @if (data.revision) {
+          <mat-form-field appearance="outline">
+            <mat-label>Change summary</mat-label>
+            <textarea matInput formControlName="changeSummary" maxlength="500" rows="2" required></textarea>
+          </mat-form-field>
+        }
+      </fieldset>
     </form>
   }
 
-  @if ((revision?.blockingReasons ?? preview?.blockingReasons ?? []).length) {
+  @if (revision?.linkedRequest; as change) {
+    <app-proposal-change-request [request]="change" />
+    @if (change.status !== 'Open') { <p class="review-warning">The linked request is closed. Confirm that you still want to issue this revision.</p> }
+  }
+  @if (revision?.latestRequest; as change) {
+    @if (change.id !== revision?.linkedRequest?.id) { <app-proposal-change-request [request]="change" /> }
+  }
+
+  @if (blockers().length) {
     <ul class="review-warning" aria-label="Blockers">
-      @for (reason of revision?.blockingReasons ?? preview?.blockingReasons ?? []; track $index) { <li>{{ reason }}</li> }
+      @for (reason of blockers(); track $index) { <li>{{ reason }}</li> }
     </ul>
   }
-  @if ((revision?.warnings ?? preview?.readiness?.warnings ?? initialWarnings()).length) {
+  @if (warnings().length) {
     <ul class="review-warning" aria-label="Warnings">
-      @for (warning of revision?.warnings ?? preview?.readiness?.warnings ?? initialWarnings(); track $index) { <li>{{ warning }}</li> }
+      @for (warning of warnings(); track $index) { <li>{{ warning }}</li> }
     </ul>
-  }
-  @if (draft?.excludesUnpricedOptionalItems) {
-    <p class="review-warning">The saved proposal excludes {{ draft?.unpricedOptionalItemCount }} unpriced optional positions.</p>
   }
   @if (error()) { <p class="review-error" role="alert">{{ error() }}</p> }
   @if (message()) { <p role="status">{{ message() }}</p> }
-  <p role="status">{{ busy() ? 'Working…' : form.dirty ? (error() ? 'Save failed or changes pending' : 'Unsaved changes') : draft ? 'Saved' : '' }}</p>
+  @if (message() && saved && form.dirty) {
+    <dl class="review-summary" aria-label="Currently saved terms">
+      <div><dt>Saved validity</dt><dd>{{ saved.fields.validUntil || '—' }}</dd></div>
+      <div><dt>Saved payment terms</dt><dd>{{ saved.fields.paymentTerms || '—' }}</dd></div>
+      <div><dt>Saved public notes</dt><dd>{{ saved.fields.publicNotes || '—' }}</dd></div>
+      @if (data.revision) {
+        <div><dt>Saved change summary</dt><dd>{{ saved.fields.changeSummary || '—' }}</dd></div>
+      }
+    </dl>
+  }
+  <p role="status">{{ busy() ? 'Working…' : checking() ? 'Checking review…' : form.dirty ? 'Changes will be saved with issuance.' : '' }}</p>
 
   <div dialog-shell-actions class="review-actions">
     @if (confirmDiscard()) {
@@ -74,23 +96,12 @@
       <button mat-stroked-button type="button" (click)="discardAndClose()">Discard and close</button>
     } @else {
       <button mat-button type="button" [disabled]="busy()" (click)="close()">Back</button>
-      @if (draft) {
-        @if (form.dirty) {
-          <button mat-flat-button type="button" [disabled]="busy() || form.invalid" (click)="save()">Save review fields</button>
-        } @else {
-          <button mat-flat-button type="button" [disabled]="!canIssue()" (click)="issue()">
-            {{ data.revision ? 'Issue Revision' : 'Issue Proposal' }}
-          </button>
-        }
-      } @else if (preview && previewIsCurrent() && !preview.blockingReasons.length) {
-        <button mat-flat-button type="button" [disabled]="busy()" (click)="prepare()">
-          {{ offer()?.status === 'Draft' ? 'Finalize and prepare proposal' : 'Create proposal draft' }}
-        </button>
-      } @else if (preview) {
-        <button mat-flat-button type="button" [disabled]="busy() || form.invalid" (click)="preview()">Review saved offer</button>
-      } @else if (error()) {
-        <button mat-flat-button type="button" [disabled]="busy()" (click)="retry()">Reload saved state</button>
+      @if (error() && !saved && !preview) {
+        <button mat-stroked-button type="button" [disabled]="busy() || checking()" (click)="retry()">Reload saved state</button>
       }
+      <button mat-flat-button type="button" [disabled]="!canIssue()" (click)="issue()">
+        {{ data.revision ? 'Confirm and issue revision' : 'Confirm and issue proposal' }}
+      </button>
     }
   </div>
 </app-dialog-shell>

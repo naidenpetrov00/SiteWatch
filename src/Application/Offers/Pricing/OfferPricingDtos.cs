@@ -51,6 +51,22 @@ public sealed record OfferPricingProductRowDto(
 {
     public string? ExactSelectedRequiredTotal => ExactCommercialTotalsDto.FormatAmount(SelectedRequiredTotal);
     public string? ExactSelectedOptionalTotal => ExactCommercialTotalsDto.FormatAmount(SelectedOptionalTotal);
+    public string? ExactSelectedLineTotal
+    {
+        get
+        {
+            if (SelectedRequiredTotal is null && SelectedOptionalTotal is null) return null;
+            try
+            {
+                return ExactCommercialTotalsDto.FormatAmount(
+                    SelectedRequiredTotal.GetValueOrDefault() + SelectedOptionalTotal.GetValueOrDefault());
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+        }
+    }
 }
 
 /// <summary>Identifies the Activity requirement represented by one Product row.</summary>

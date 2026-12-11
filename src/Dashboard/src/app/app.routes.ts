@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import type { OfferWorkspacePage } from './features/offers/pages/offer-workspace.page';
+import type { ProposalDetailsPage } from './features/proposals/pages/proposal-details.page';
 
 import { authGuard } from './features/identity/guards/auth.guard';
 import { dashboardAccessGuard } from './features/identity/guards/dashboard-access.guard';
@@ -97,6 +98,7 @@ export const routes: Routes = [
       },
       {
         path: 'sites/:siteId/proposals/:proposalId',
+        canDeactivate: [(page: ProposalDetailsPage) => page.canLeave()],
         title: 'Proposal Details',
         loadComponent: () =>
           import('./features/proposals/pages/proposal-details.page').then(

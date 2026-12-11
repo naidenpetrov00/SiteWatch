@@ -39,8 +39,7 @@ public sealed record ProposalSummaryDto(
 
     public static ProposalSummaryDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber = null,
-        bool hasManualItems = false) => new(
+        int? supersededByRevisionNumber = null) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -64,7 +63,7 @@ public sealed record ProposalSummaryDto(
             && !supersededByRevisionNumber.HasValue,
         supersededByRevisionNumber)
         {
-            ExactTotal = hasManualItems ? ExactCommercialTotalsDto.FormatAmount(proposal.Total) : null
+            ExactTotal = ExactCommercialTotalsDto.FormatAmount(proposal.Total)
         };
 }
 
@@ -137,7 +136,8 @@ public sealed record ProposalDetailsDto(
 
     public static ProposalDetailsDto From(
         Proposal proposal,
-        int? supersededByRevisionNumber = null) => new(
+        int? supersededByRevisionNumber = null,
+        bool includeExactCatalogueAmounts = true) => new(
         proposal.Id,
         proposal.NumberId,
         proposal.RevisionNumber,
@@ -202,7 +202,13 @@ public sealed record ProposalDetailsDto(
                         section.PricingMode.ToCode(),
                         section.PriceAmount,
                         section.CalculatedTotal,
-                        section.SortOrder))
+                        section.SortOrder)
+                    {
+                        ExactPriceAmount = includeExactCatalogueAmounts
+                            ? ExactCommercialTotalsDto.FormatAmount(section.PriceAmount) : null,
+                        ExactCalculatedTotal = includeExactCatalogueAmounts
+                            ? ExactCommercialTotalsDto.FormatAmount(section.CalculatedTotal) : null
+                    })
                     .ToList()))
             .ToList(),
         proposal.ProductLines
@@ -232,7 +238,15 @@ public sealed record ProposalDetailsDto(
                 line.RequiredTotal,
                 line.OptionalTotal,
                 line.IsOptionalPriceExcluded,
-                line.SortOrder))
+                line.SortOrder)
+            {
+                ExactSelectedPriceAmount = includeExactCatalogueAmounts
+                    ? ExactCommercialTotalsDto.FormatAmount(line.SelectedPriceAmount) : null,
+                ExactRequiredTotal = includeExactCatalogueAmounts
+                    ? ExactCommercialTotalsDto.FormatAmount(line.RequiredTotal) : null,
+                ExactOptionalTotal = includeExactCatalogueAmounts
+                    ? ExactCommercialTotalsDto.FormatAmount(line.OptionalTotal) : null
+            })
             .ToList())
         {
             ManualItems = proposal.ManualItems.OrderBy(item => item.SortOrder).ThenBy(item => item.Id)
@@ -354,7 +368,8 @@ public sealed record ClientProposalDetailsDto(
         var openRequest = requests.SingleOrDefault(request => request.Status == ProposalChangeRequestStatus.Open);
         var details = ProposalDetailsDto.From(
             proposal,
-            supersededByRevisionNumber);
+            supersededByRevisionNumber,
+            includeExactCatalogueAmounts: false);
         return new ClientProposalDetailsDto(
             details.Id,
             details.NumberId,
@@ -420,7 +435,14 @@ public sealed record ProposalActivitySectionDto(
     string PricingMode,
     decimal? PriceAmount,
     decimal CalculatedTotal,
-    int SortOrder);
+    int SortOrder)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactPriceAmount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactCalculatedTotal { get; init; }
+}
 
 /// <summary>Represents one Product line in a Proposal snapshot.</summary>
 public sealed record ProposalProductLineDto(
@@ -447,7 +469,17 @@ public sealed record ProposalProductLineDto(
     decimal? RequiredTotal,
     decimal? OptionalTotal,
     bool IsOptionalPriceExcluded,
-    int SortOrder);
+    int SortOrder)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactSelectedPriceAmount { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactRequiredTotal { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExactOptionalTotal { get; init; }
+}
 
 /// <summary>Describes the stored PDF attached to an issued Proposal.</summary>
 public sealed record ProposalPdfInfoDto(string FileName, string ContentType);

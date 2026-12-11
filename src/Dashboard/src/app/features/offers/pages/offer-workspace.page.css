@@ -1,5 +1,12 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .offer-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: clamp(.85rem, 2vw, 1.65rem);
   color: var(--mat-sys-on-surface);
@@ -27,6 +34,7 @@
   color: var(--mat-sys-on-secondary-container);
   font-size: .82rem;
 }
+.workspace-save-status { color: var(--mat-sys-on-surface-variant); }
 .workspace-editor {
   display: grid;
   grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.4fr) minmax(14rem, 1fr);
@@ -48,6 +56,7 @@
 }
 .workspace-panel > summary { cursor: pointer; font-weight: 650; }
 .workspace-main > .workspace-panel, .workspace-compare, .workspace-metadata { display: grid; gap: .65rem; }
+.workspace-compare { grid-template-columns: minmax(0, 1fr); }
 .workspace-metadata { padding-top: .75rem; }
 .workspace-message { color: var(--sw-success); }
 .workspace-error { color: var(--mat-sys-error); }
@@ -57,15 +66,17 @@
 .workspace-history small { display: block; color: var(--mat-sys-on-surface-variant); }
 
 @media (min-width: 77rem) {
-  .workspace-summary, .workspace-catalogue { position: sticky; inset-block-start: .65rem; max-block-size: calc(100dvh - 7rem); overflow: auto; }
+  .workspace-summary { position: sticky; inset-block-start: .65rem; }
 }
 @media (max-width: 76.99rem) {
-  .workspace-editor { grid-template-columns: minmax(11rem, 1fr) minmax(0, 2.5fr); }
+  .workspace-editor { grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.5fr); }
   .workspace-editor--readonly { grid-template-columns: minmax(0, 1fr); }
-  .workspace-summary { grid-column: -2 / -1; }
+  .workspace-summary { grid-column: -2 / -1; grid-row: 1; }
+  .workspace-main { grid-column: -2 / -1; }
+  .workspace-catalogue { grid-row: 1 / span 2; }
 }
 @media (max-width: 53rem) {
   .workspace-editor { grid-template-columns: minmax(0, 1fr); }
-  .workspace-catalogue { display: none; }
+  .workspace-catalogue { display: none; grid-row: auto; }
   .workspace-catalogue--shown, .workspace-catalogue-toggle { display: block; }
 }

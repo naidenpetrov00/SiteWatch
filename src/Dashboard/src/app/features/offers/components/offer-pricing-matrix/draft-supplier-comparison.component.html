@@ -1,5 +1,6 @@
 <fieldset [disabled]="busy()">
   <legend class="cdk-visually-hidden">Catalogue material comparison</legend>
+  @if (editable()) {
   <div class="comparison-controls">
     <label>Selection method
       <select [ngModel]="method()" (ngModelChange)="changeMethod($event)">
@@ -8,62 +9,85 @@
         }
       </select>
     </label>
-    @if (!reviewIsCurrent()) {
-      <button mat-stroked-button type="button" (click)="compare()">Update comparison</button>
-    }
   </div>
   @if (busy()) { <p role="status">Updating comparison…</p> }
-  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    @if (!review()) { <button mat-stroked-button type="button" (click)="compare()">Retry comparison</button> }
+  }
   @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+  @if (requiredProductMissing()) {
+    <p role="status">Offer incomplete · Choose products for the remaining required materials.</p>
+  }
 
-  @if (review(); as state) {
-    <app-retailer-comparison-matrix
-      [rows]="rows()" [columns]="columns()" [choices]="choices()" [fractionalMetres]="fractionalMetreIds()"
-      (choice)="updateChoice($event.rowId, $event.retailerId)"
-      (fractionalChange)="setFractionalMetres($event.observationId, $event.checked)" />
+  }
 
-    @if (!reviewIsCurrent()) {
-      <p role="status">Update the comparison to review your latest choices.</p>
+  <app-retailer-comparison-matrix currentSelectionLabel="In offer"
+    [showComparison]="editable()" [rows]="rows()" [columns]="columns()" [choices]="choices()" [fractionalMetres]="fractionalMetreIds()"
+    [rowActions]="rowActions()" [cellActions]="cellActions()" [columnActions]="columnActions()"
+    (choice)="updateChoice($event.rowId, $event.retailerId)"
+    (fractionalChange)="setFractionalMetres($event.observationId, $event.checked)" />
+
+  @if (editable() && review(); as state) {
+    @if (mixedCompleteList()) {
+      <p>Your selections use more than one retailer. Continue in Manual to keep this basket.</p>
+      <button mat-stroked-button type="button" (click)="changeMethod('Manual')">Use these selections in Manual</button>
     }
-    @if (state.result.method === 'CheapestCompleteList' && !state.result.complete) {
-      <p>No single retailer covers every catalogue row with a comparable quote.</p>
+    @if (noCompleteRetailer()) {
+      <p>No single retailer has a comparable quote for every material.</p>
+    }
+    @if (state.result.method === 'CheapestCompleteList' && coverageGaps().length) {
+      <details>
+        <summary>Missing quotes by retailer</summary>
+        <ul>
+          @for (retailer of coverageGaps(); track retailer.retailerId) {
+            <li>{{ retailer.retailerName }} · Missing {{ rowNames(state.result, retailer.missingLineIds) }}</li>
+          }
+        </ul>
+      </details>
     }
     @if (state.result.rows.length) {
       <h3>Proposed changes</h3>
       <ul class="change-list">
-        @for (row of state.result.rows; track row.lineId) {
-          @if (row.changesSelection && row.proposed; as price) {
+        @for (row of changedRows(); track row.lineId) {
+          @if (row.proposed; as price) {
             <li>
               <label>
-                <input type="checkbox" [disabled]="!reviewIsCurrent()" [checked]="confirmedIds().has(row.lineId)"
-                  (change)="confirmRow(row.lineId, $any($event.target).checked)" />
+                @if (state.result.method !== 'CheapestCompleteList') {
+                  <input type="checkbox" [checked]="!excludedIds().has(row.lineId)"
+                    (change)="includeRow(row.lineId, $any($event.target).checked)" />
+                }
                 <strong>{{ row.name }}</strong>
-                <span>{{ row.currentRetailer || 'No price selected' }} {{ money(row.currentCommercialTotal) }}</span>
-                <span>to {{ price.retailerName }} {{ money(price.commercialTotal) }}</span>
+                @if (row.currentPrice !== null) {
+                  <span>{{ row.currentRetailer }} · {{ money(row.currentPrice) }} / {{ row.currentBasis }}
+                    · line total {{ money(row.currentCommercialTotal) }}</span>
+                } @else { <span>No price selected</span> }
+                <span>to {{ price.retailerName }} · {{ money(price.unitPrice) }} / {{ price.basis }}
+                  · line total {{ money(price.commercialTotal) }}</span>
               </label>
             </li>
           }
-        }
+        } @empty { <li>No selection changes to apply.</li> }
       </ul>
-      <div class="comparison-controls">
-        <button mat-stroked-button type="button" [disabled]="!reviewIsCurrent()" (click)="confirmAll(state.result)">Select all changes</button>
-        <button mat-stroked-button type="button" [disabled]="!canReview()" (click)="reviewSelected()">Review selections</button>
-      </div>
     }
-    @if (selectionReviewed()) {
-      <section class="comparison-estimate" aria-label="Purchase estimate after applying">
-        <strong>Grouped purchase estimate · {{ money(state.result.estimatedPurchaseCost) }}</strong>
-        @if (state.result.unestimatedLineIds.length) {
-          <p>Estimate incomplete · {{ rowNames(state.result, state.result.unestimatedLineIds) }}</p>
-        }
+    <section class="comparison-estimate" aria-label="Commercial total and purchase estimate">
+      <p>Saved offer total · {{ money(matrix()?.commercialTotals?.exactTotals?.total) || 'Unavailable' }}</p>
+      <strong>{{ state.result.canApply ? 'Grouped estimate after applying' : 'Grouped estimate for saved selections' }}
+        · {{ money(state.result.estimatedPurchaseCost) }}</strong>
+      @if (state.result.unestimatedLineIds.length) {
+        <p>Estimate incomplete · {{ rowNames(state.result, state.result.unestimatedLineIds) }}</p>
+      }
+      @if (state.result.purchaseAllocations.length) {
         <ul>
           @for (allocation of state.result.purchaseAllocations; track $index) {
             <li>{{ allocation.material }} · {{ allocation.retailer }} · {{ allocation.quantity | number: '1.0-8' }}
               {{ allocation.unit }} · {{ money(allocation.cost) }}</li>
           }
         </ul>
+      }
+      @if (state.result.canApply) {
         <button mat-flat-button type="button" [disabled]="!canApply()" (click)="apply()">Apply selections</button>
-      </section>
-    }
+      }
+    </section>
   }
 </fieldset>

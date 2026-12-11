@@ -26,7 +26,9 @@ export interface DraftPricingRow {
   quantity: number;
   requiredQuantity: number;
   optionalQuantity: number;
+  quantityUnit: string;
   currentRetailerId: string | null;
+  currentObservationId: string | null;
   currentRetailer: string | null;
   currentPrice: string | null;
   currentBasis: string | null;
