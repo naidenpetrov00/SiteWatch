@@ -9,6 +9,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "700", flexShrink: 1 },
   status: { fontSize: 13, fontWeight: "700", textTransform: "uppercase" },
   statusPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 1 },
+  reviewActionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   reviewLabel: { alignSelf: "flex-start", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 14, fontWeight: "700" },
   listSectionTitle: { marginBottom: 8 },
   text: { fontSize: 15, lineHeight: 22 },

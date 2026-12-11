@@ -13,20 +13,31 @@ const money = (value: number | string, currency: string) => typeof value === "st
   ? `${value} ${currency}`
   : new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value);
 
+function reviewAction(proposal: ClientProposalSummary) {
+  if (proposal.supersededByRevisionNumber != null) return null;
+  if (proposal.status === "Accepted" && proposal.hasPendingSupplement) return "supplement";
+  // An issued revision can still be rejected after the acceptance period or with an open request.
+  return proposal.status === "Issued" ? "proposal" : null;
+}
+
 const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
   proposal: ClientProposalSummary;
   siteId: string;
 }) {
   const palette = useColorPalette();
   const router = useRouter();
-  const { id, numberId, revisionNumber, status, hasPendingSupplement, canRespond, currencyCode } = proposal;
-  const action = hasPendingSupplement ? "Review supplement" : canRespond ? "Review proposal" : null;
+  const { id, numberId, revisionNumber, status, canRespond, currencyCode, hasOpenChangeRequest } = proposal;
+  const action = reviewAction(proposal);
+  const reviewSupplement = action === "supplement";
+  const reason = action === "proposal"
+    ? hasOpenChangeRequest ? "Changes Requested" : canRespond ? null : "Acceptance period ended"
+    : null;
   const open = useCallback(() => {
     router.push({
       pathname: "/Site/[siteId]/Proposals/[proposalId]",
-      params: { siteId, proposalId: id, ...(hasPendingSupplement ? { review: "supplement" } : {}) },
+      params: { siteId, proposalId: id, ...(reviewSupplement ? { review: "supplement" } : {}) },
     });
-  }, [hasPendingSupplement, id, router, siteId]);
+  }, [id, reviewSupplement, router, siteId]);
 
   return (
     <Pressable
@@ -35,8 +46,8 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
       style={({ pressed }) => [
         styles.card,
         {
-          borderColor: hasPendingSupplement ? palette.primary : `${palette.text}33`,
-          backgroundColor: hasPendingSupplement ? `${palette.primary}14` : palette.background,
+          borderColor: reviewSupplement ? palette.primary : `${palette.text}33`,
+          backgroundColor: reviewSupplement ? `${palette.primary}14` : palette.background,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
@@ -44,7 +55,7 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
       <View style={styles.cardHeader}>
         <Text style={[styles.title, { color: palette.text }]}>Proposal #{numberId} · Rev {revisionNumber}</Text>
         <Text style={[styles.status, styles.statusPill, { color: palette.text, backgroundColor: `${palette.text}12` }]}>
-          {proposal.hasOpenChangeRequest ? "Changes Requested" : status}
+          {hasOpenChangeRequest && !reason ? "Changes Requested" : status}
         </Text>
       </View>
       <Text style={[styles.text, { color: palette.text }]}>
@@ -55,10 +66,13 @@ const ProposalCard = memo(function ProposalCard({ proposal, siteId }: {
           : money(proposal.exactTotal ?? proposal.total, currencyCode)}
       </Text>
       {action ? (
-        <Text style={[styles.reviewLabel, {
-          color: hasPendingSupplement ? Colors.light.text : palette.text,
-          backgroundColor: hasPendingSupplement ? palette.primary : `${palette.text}12`,
-        }]}>{action}</Text>
+        <View style={styles.reviewActionRow}>
+          <Text style={[styles.reviewLabel, {
+            color: reviewSupplement ? Colors.light.text : palette.text,
+            backgroundColor: reviewSupplement ? palette.primary : `${palette.text}12`,
+          }]}>{reviewSupplement ? "Review supplement" : "Review proposal"}</Text>
+          {reason ? <Text style={[styles.muted, { color: palette.icon }]}>{reason}</Text> : null}
+        </View>
       ) : null}
       <Text style={[styles.muted, { color: palette.icon }]}>
         Issued {formatProposalTimestamp(proposal.issuedAt)} · Valid until {formatProposalDateOnly(proposal.validUntil)}
@@ -80,8 +94,9 @@ export default function ProposalListScreen({ siteId }: { siteId?: string }) {
     const responses: ClientProposalSummary[] = [];
     const other: ClientProposalSummary[] = [];
     for (const proposal of query.data ?? []) {
-      if (proposal.hasPendingSupplement) supplements.push(proposal);
-      else if (proposal.canRespond) responses.push(proposal);
+      const action = reviewAction(proposal);
+      if (action === "supplement") supplements.push(proposal);
+      else if (action === "proposal") responses.push(proposal);
       else other.push(proposal);
     }
     const needsResponse = [...supplements, ...responses];
