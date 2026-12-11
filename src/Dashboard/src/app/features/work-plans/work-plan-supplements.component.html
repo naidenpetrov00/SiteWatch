@@ -1,129 +1,163 @@
 <section aria-label="Supplements">
-  @if (!editing()) {
-    <button mat-stroked-button type="button" [disabled]="history.isPending() || history.isError() || busy()"
-      (click)="edit(savedDraft() ?? null)">
-      {{ savedDraft() ? 'Edit Supplement Draft' : 'New Supplement' }}
-    </button>
-  }
+  <header class="section-toolbar">
+    <div>
+      <strong>Supplements</strong>
+      @if (pending()) { <small class="attention">Awaiting client response</small> }
+    </div>
+    <div class="toolbar-actions">
+      <button mat-flat-button type="button" [disabled]="history.isPending() || history.isError() || busy()"
+        (click)="edit(savedDraft() ?? null)">
+        {{ savedDraft() ? 'Continue Draft' : 'New Supplement' }}
+      </button>
+    </div>
+  </header>
 
-  @if (error()) { <p role="alert">{{ error() }}</p> }
-  @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+  @if (error() && !editing()) { <p role="alert">{{ error() }}</p> }
+  @if (feedback() && !editing()) { <p role="status">{{ feedback() }}</p> }
 
   @if (editing()) {
-    @if (review(); as current) {
-      <section aria-label="Review supplement">
-        <h3>Review Supplement</h3>
-        <p>{{ current.details.reason }}</p>
-        <p>Current agreed total {{ money(current.currentTotal) }} · Proposed total {{ money(current.proposedTotal) }}</p>
-        <ng-container *ngTemplateOutlet="changes; context: { $implicit: current.details }" />
-        @if (current.warnings.length) {
-          <h4>Affected work and purchases</h4>
-          <ul>
-            @for (warning of current.warnings; track $index) { <li>{{ warning }}</li> }
-          </ul>
-        }
-        @if (pending()) { <p>Wait for the pending response or withdraw the pending supplement.</p> }
-        <div class="controls">
-          <button mat-button type="button" [disabled]="busy()" (click)="review.set(null)">Back to editing</button>
-          <button mat-flat-button type="button" [disabled]="busy() || pending()" (click)="send()">Send to Client</button>
-        </div>
-      </section>
-    } @else {
-      <form novalidate (submit)="save($event, true)">
-        <fieldset [disabled]="busy()">
-          <legend>Supplement draft</legend>
-          <label>Reason
-            <textarea rows="3" [formField]="fields.reason"></textarea>
-          </label>
-          <div class="controls">
-            <label>Net price change (EUR) <input inputmode="decimal" [formField]="fields.price" /></label>
-            <label>Change in working days <input inputmode="numeric" [formField]="fields.days" /></label>
-          </div>
-
-          @for (row of rows(); track row.id) {
-            <fieldset>
-              <legend>Position change</legend>
+    <app-work-plan-dialog [heading]="review() ? 'Review Supplement' : 'Supplement Draft'"
+      [busy]="busy() || !!pendingSendCheck()" [dirty]="dirty()" saveLabel="Save Draft"
+      (closed)="closeEditor()" (saved)="save(null, false, true)">
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+      @if (pendingSendCheck()) {
+        @if (busy()) { <p role="status">Checking whether the supplement was sent…</p> }
+        @else { <button mat-flat-button type="button" (click)="retrySendStatus()">Check supplement status</button> }
+      } @else {
+        @if (review(); as current) {
+          <section aria-label="Review supplement">
+            <p>{{ current.details.reason }}</p>
+            <dl class="amounts">
+              <div><dt>Previous agreed total</dt><dd>{{ money(current.currentTotal) }}</dd></div>
+              <div><dt>Proposed agreed total</dt><dd>{{ money(current.proposedTotal) }}</dd></div>
+              <div><dt>Net price change</dt><dd>{{ priceChange(current.details.priceDelta) }}</dd></div>
+              <div><dt>Change in working days</dt><dd>{{ workingDays(current.details.workingDaysDelta) }}</dd></div>
+            </dl>
+            <ng-container *ngTemplateOutlet="changes; context: { $implicit: current.details, showTerms: false }" />
+            @if (current.warnings.length) {
+              <h4>Affected work and purchases</h4>
+              <ul>
+                @for (warning of current.warnings; track $index) { <li>{{ warning }}</li> }
+              </ul>
+            }
+            @if (pending()) { <p>Wait for the pending response or withdraw the pending supplement.</p> }
+            <div class="controls">
+              <button mat-button type="button" [disabled]="busy()" (click)="review.set(null)">Back to editing</button>
+              <button mat-flat-button type="button" [disabled]="busy() || pending()" (click)="send()">Send to Client</button>
+            </div>
+          </section>
+        } @else {
+          <form novalidate (submit)="save($event, true)">
+            <fieldset [disabled]="busy()">
+              <legend>Supplement draft</legend>
+              <label>Reason
+                <textarea data-dialog-focus rows="3" [formField]="fields.reason"></textarea>
+              </label>
               <div class="controls">
-                <label>Change
-                  <select #action [value]="row.action"
-                    (change)="updateRow(row.id, { action: $any(action.value), targetId: '' })">
-                    <option value="Add">Add</option>
-                    <option value="Remove">Remove</option>
-                    <option value="CorrectQuantity">Correct material quantity</option>
-                    <option value="Reference">Affected position</option>
-                  </select>
-                </label>
+                <label>Net price change (EUR) <input inputmode="decimal" [formField]="fields.price" /></label>
+                <label>Change in working days <input inputmode="numeric" [formField]="fields.days" /></label>
+              </div>
 
-                @if (row.action === 'Add') {
-                  <label>Kind
-                    <select #kind [value]="row.kind"
-                      (change)="updateRow(row.id, { kind: $any(kind.value), productId: '', name: '', unit: '' })">
-                      <option value="Activity">Activity</option>
-                      <option value="Material">Material</option>
-                    </select>
-                  </label>
-                  @if (row.kind === 'Material' && !row.productId) {
-                    <label>Find catalog product <input #search type="search" /></label>
-                    <button mat-button type="button" (click)="searchProduct(row.id, search.value)">Search</button>
-                    @if (catalogRow() === row.id) {
-                      @for (product of productsFound(); track product.id) {
-                        <button mat-stroked-button type="button" (click)="selectProduct(row, product)">
-                          {{ product.title }}{{ product.packageQuantity === null ? '' : ' · ' + product.packageQuantity + ' ' + product.packageUnit + ' per package' }}
-                        </button>
-                      } @empty {
-                        <span>No catalog matches.</span>
-                      }
-                    }
-                  }
-                  <label>Name <input #name maxlength="200" [value]="row.name" [readOnly]="!!row.productId"
-                    (input)="updateRow(row.id, { name: name.value })" /></label>
-                  <label>Unit <input #unit maxlength="32" [value]="row.unit" [readOnly]="!!row.productId"
-                    (input)="updateRow(row.id, { unit: unit.value })" /></label>
-                  @if (row.productId) {
-                    <button mat-button type="button" (click)="updateRow(row.id, { productId: '', name: '', unit: '' })">
-                      Clear catalog product
-                    </button>
-                  }
-                } @else {
-                  <label>Active position
-                    <select #target (change)="selectTarget(row.id, target.value)">
-                      <option value="">Select a position</option>
-                      @for (position of targets(); track position.id) {
-                        @if (row.action !== 'CorrectQuantity' || position.kind === 'Material') {
-                          <option [value]="position.id" [selected]="position.id === row.targetId">
-                            {{ position.name }}{{ position.section ? ' · ' + position.section : '' }}
-                            · {{ position.quantity }} {{ position.unit }}
-                          </option>
+              @for (row of rows(); track row.id) {
+                <fieldset>
+                  <legend>Position change</legend>
+                  <div class="controls">
+                    <label>Change
+                      <select #action [value]="row.action"
+                        (change)="updateRow(row.id, { action: $any(action.value), targetId: '' })">
+                        <option value="Add">Add</option>
+                        <option value="Remove">Remove</option>
+                        <option value="CorrectQuantity">Correct material quantity</option>
+                        <option value="Reference">Affected position</option>
+                      </select>
+                    </label>
+
+                    @if (row.action === 'Add') {
+                      <label>Kind
+                        <select #kind [value]="row.kind"
+                          (change)="updateRow(row.id, { kind: $any(kind.value), productId: '', name: '', unit: '' })">
+                          <option value="Activity">Activity</option>
+                          <option value="Material">Material</option>
+                        </select>
+                      </label>
+                      @if (row.kind === 'Material' && !row.productId) {
+                        <label>Find catalog product
+                          <input type="search" [ngModelOptions]="{ standalone: true }"
+                            [ngModel]="catalogRow() === row.id ? productTerm() : ''" (ngModelChange)="searchProduct(row.id, $event)" />
+                        </label>
+                        @if (catalogRow() === row.id) {
+                          @if (searchingProducts()) {
+                            <p role="status">Searching catalog…</p>
+                          } @else if (productError()) {
+                            <p role="alert">{{ productError() }}</p>
+                            <button mat-button type="button" (click)="searchProduct(row.id, productTerm())">Retry search</button>
+                          } @else if (productTerm().trim()) {
+                            <div class="position-results">
+                              @for (product of productsFound(); track product.id) {
+                                <button mat-stroked-button type="button" (click)="selectProduct(row, product)">
+                                  {{ product.title }}{{ product.packageQuantity === null ? '' : ' · ' + product.packageQuantity + ' ' + product.packageUnit + ' per package' }}
+                                </button>
+                              } @empty { <p>No catalog matches.</p> }
+                            </div>
+                          }
                         }
                       }
-                    </select>
-                  </label>
-                }
-                @if (row.action === 'Add' || row.action === 'CorrectQuantity') {
-                  <label>{{ row.action === 'Add' ? 'Quantity' : 'New quantity' }}
-                    <input #quantity inputmode="decimal" [value]="row.quantity"
-                      (input)="updateRow(row.id, { quantity: quantity.value })" />
-                  </label>
-                }
-                <button mat-button type="button" (click)="removeRow(row.id)">Remove change</button>
+                      <label>Name <input #name maxlength="200" [value]="row.name" [readOnly]="!!row.productId"
+                        (input)="updateRow(row.id, { name: name.value })" /></label>
+                      <label>Unit <input #unit maxlength="32" [value]="row.unit" [readOnly]="!!row.productId"
+                        (input)="updateRow(row.id, { unit: unit.value })" /></label>
+                      @if (row.productId) {
+                        <button mat-button type="button" (click)="updateRow(row.id, { productId: '', name: '', unit: '' })">
+                          Clear catalog product
+                        </button>
+                      }
+                    } @else {
+                      @if (row.targetId) {
+                        <strong>{{ targetName(row.targetId) }}</strong>
+                        <button mat-button type="button" (click)="searchTargets(row.id, '')">Change position</button>
+                      }
+                      @if (!row.targetId || targetPicker() === row.id) {
+                        <label>Search active positions
+                          <input type="search" [ngModelOptions]="{ standalone: true }"
+                            [ngModel]="targetTerms().get(row.id) ?? ''" (ngModelChange)="searchTargets(row.id, $event)" />
+                        </label>
+                        <div class="position-results">
+                          @for (position of matchingTargets(row); track position.id) {
+                            <button mat-stroked-button type="button" (click)="selectTarget(row.id, position.id)">
+                              {{ position.name }}{{ position.section ? ' · ' + position.section : '' }}
+                              · {{ position.quantity }} {{ position.unit }}
+                            </button>
+                          } @empty { <p>No matching positions.</p> }
+                        </div>
+                      }
+                    }
+                    @if (row.action === 'Add' || row.action === 'CorrectQuantity') {
+                      <label>{{ row.action === 'Add' ? 'Quantity' : 'New quantity' }}
+                        <input #quantity inputmode="decimal" [value]="row.quantity"
+                          (input)="updateRow(row.id, { quantity: quantity.value })" />
+                      </label>
+                    }
+                    <button mat-button type="button" (click)="removeRow(row.id)">Remove change</button>
+                  </div>
+                </fieldset>
+              }
+
+              <div class="controls">
+                <button mat-button type="button" (click)="addRow()">Add position change</button>
+                <button mat-button type="button" (click)="save($event, false)">Save Draft</button>
+                <button mat-flat-button type="submit">Review Supplement</button>
+                @if (draft()) { <button mat-button type="button" (click)="discard()">Discard Draft</button> }
               </div>
             </fieldset>
-          }
-
-          <div class="controls">
-            <button mat-button type="button" (click)="addRow()">Add position change</button>
-            <button mat-button type="button" (click)="save($event, false)">Save Draft</button>
-            <button mat-flat-button type="submit">Review Supplement</button>
-            <button mat-button type="button" (click)="closeEditor()">Close editor</button>
-            @if (draft()) { <button mat-button type="button" (click)="discard()">Discard Draft</button> }
-          </div>
-        </fieldset>
-      </form>
-    }
+          </form>
+        }
+      }
+    </app-work-plan-dialog>
   }
 
-  <details class="supplement-history" [open]="pending()">
-    <summary>Supplements{{ pending() ? ' · Awaiting client response' : '' }}</summary>
+  <section aria-label="Supplement history">
+    <h3 tabindex="-1" data-restore-focus>Supplement History</h3>
     @if (history.isPending()) {
       <p role="status">Loading supplements…</p>
     } @else if (history.isError()) {
@@ -131,9 +165,10 @@
       <button mat-button type="button" (click)="history.refetch()">Retry</button>
     } @else {
       @for (item of history.data(); track item.details.id) {
-        <details [open]="item.details.status === 'Pending'" class="supplement-history">
+        <details [id]="'supplement-' + item.details.id"
+          [open]="item.details.status === 'Pending' || selectedSupplement()?.id === item.details.id" class="supplement-history">
           <summary>{{ item.details.status }} · {{ (item.details.sentAt ?? item.details.createdAt) | date: 'medium' }}</summary>
-          <div [id]="'supplement-' + item.details.id">
+          <div>
             <p>{{ item.details.reason }}</p>
             @if (item.details.proposedTotal !== null) {
               <p>Agreed total at send {{ money(item.details.totalAtSend) }} · Proposed total {{ money(item.details.proposedTotal) }}</p>
@@ -151,7 +186,7 @@
                   @for (row of list.rows; track row.id) {
                     <li>{{ materialName(row.materialId) }} · {{ row.quantity | number: '1.0-8' }} {{ row.unit }}
                       · {{ money(row.materialCost) }} · {{ row.status }}
-                      @if (item.releasedAllocationIds?.includes(row.id)) { · <strong>Released by this supplement</strong> }
+                      @if (row.status === 'Planned' && item.releasedAllocationIds?.includes(row.id)) { · <strong>Released by this supplement</strong> }
                     </li>
                   }
                 </ul>
@@ -166,22 +201,31 @@
         <p>No supplements yet.</p>
       }
     }
-  </details>
+  </section>
 </section>
 
-<ng-template #changes let-item>
-  <p>Net price change {{ priceChange(item.priceDelta) }}
-    · Working days {{ item.workingDaysDelta > 0 ? '+' : '' }}{{ item.workingDaysDelta ?? 0 }}</p>
+<ng-template #changes let-item let-showTerms="showTerms">
+  @if (showTerms !== false) {
+    <p>Net price change {{ priceChange(item.priceDelta) }} · Working days {{ workingDays(item.workingDaysDelta) }}</p>
+  }
   @if (item.changes.length) {
-    <ul>
-      @for (change of item.changes; track $index) {
-        @let position = change.after ?? change.before;
-        <li>{{ changeLabel(change.action) }} · {{ position.name }}{{ position.section ? ' · ' + position.section : '' }}
-          · @if (change.action === 'CorrectQuantity') { {{ change.before.quantity }} → }
-          {{ position.quantity }} {{ position.unit }}
-          @if (position.packageSize !== null) { · {{ position.packageSize }} {{ position.packageUnit }} per package }
-        </li>
-      }
-    </ul>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Supplement changes">
+      <table>
+        <thead><tr><th>Position</th><th>Change</th><th>Quantity</th></tr></thead>
+        <tbody>
+          @for (change of item.changes; track $index) {
+            @let position = change.after ?? change.before;
+            <tr>
+              <th scope="row">
+                {{ position.name }}{{ position.section ? ' · ' + position.section : '' }}
+                @if (position.packageSize !== null) { <small>{{ position.packageSize }} {{ position.packageUnit }} per package</small> }
+              </th>
+              <td>{{ changeLabel(change.action) }} · {{ position.kind }}</td>
+              <td>@if (change.action === 'CorrectQuantity') { {{ change.before.quantity }} → } {{ position.quantity }} {{ position.unit }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
 </ng-template>

@@ -4,6 +4,7 @@ using Application.Offers.Commands;
 using Application.Offers.Finalization;
 using Application.Offers.Queries;
 using Application.Offers.Pricing;
+using Application.Proposals;
 using Application.RetailerPriceCollections;
 using Application.Products.Queries;
 using Application.SeedWork.Models;
@@ -151,6 +152,13 @@ public sealed class Offers : EndpointGroupBase
             .Produces<OfferFinalizationReadinessDto>(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound);
+        group.MapPost("/{offerId:guid}/proposal-review", ReviewInitialProposal)
+            .WithName("ReviewInitialSiteProposal")
+            .WithSummary("Review the saved offer, primary recipient and proposed terms")
+            .Produces<InitialProposalReviewDto>()
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
         group.MapPatch("/{offerId:guid}/finalize", FinalizeOffer)
             .WithName("FinalizeSiteOffer")
             .WithSummary("Permanently finalize a ready draft Offer")
@@ -465,14 +473,22 @@ public sealed class Offers : EndpointGroupBase
             new OfferFinalizationReadinessQuery(siteId, offerId),
             cancellationToken));
 
+    private static async Task<Ok<InitialProposalReviewDto>> ReviewInitialProposal(
+        IMediator mediator, Guid siteId, Guid offerId, InitialProposalFields fields, CancellationToken token) =>
+        TypedResults.Ok(await mediator.Send(new InitialProposalReviewQuery(siteId, offerId, fields), token));
+
+    /// <summary>Confirms the reviewed offer and, for proposal preparation, the reviewed fields.</summary>
+    public sealed record FinalizeOfferRequest(string ReviewVersion, InitialProposalFields? ProposalFields);
+
     private static async Task<NoContent> FinalizeOffer(
         IMediator mediator,
         Guid siteId,
         Guid offerId,
+        FinalizeOfferRequest? request,
         CancellationToken cancellationToken)
     {
         await mediator.Send(
-            new FinalizeOfferCommand(siteId, offerId),
+            new FinalizeOfferCommand(siteId, offerId, request?.ReviewVersion, request?.ProposalFields),
             cancellationToken);
         return TypedResults.NoContent();
     }

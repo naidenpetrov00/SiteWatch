@@ -60,9 +60,10 @@
 
     <button
       mat-icon-button
+      type="button"
       class="dashboard-shell__account-button"
       aria-label="Account menu"
-      [matMenuTriggerFor]="accountMenu"
+      [cdkMenuTriggerFor]="accountMenu"
     >
       <mat-icon>person</mat-icon>
     </button>
@@ -198,9 +199,34 @@
     </div>
   </ng-template>
 
-  <mat-menu #accountMenu="matMenu">
-    <button mat-menu-item type="button" (click)="logOut()">Log Out</button>
-  </mat-menu>
+  <ng-template #accountMenu>
+    <div #accountPopup="cdkMenu" class="dashboard-shell__menu-panel" cdkMenu aria-label="Account">
+      <div class="dashboard-shell__menu-label" id="account-appearance">Appearance</div>
+      <div
+        class="dashboard-shell__theme-group"
+        cdkMenuGroup
+        aria-labelledby="account-appearance"
+      >
+        @for (option of themeOptions; track option.value) {
+          <button
+            cdkMenuItemRadio
+            type="button"
+            class="dashboard-shell__menu-item dashboard-shell__theme-option"
+            [cdkMenuItemChecked]="theme.preference() === option.value"
+            (cdkMenuItemTriggered)="theme.setPreference(option.value)"
+            (keydown.arrowleft)="moveThemeFocus($event, accountPopup, $index - 1)"
+            (keydown.arrowright)="moveThemeFocus($event, accountPopup, $index + 1)"
+          >
+            {{ option.label }}
+            <mat-icon aria-hidden="true">check</mat-icon>
+          </button>
+        }
+      </div>
+      <button cdkMenuItem type="button" class="dashboard-shell__menu-item" (cdkMenuItemTriggered)="logOut()">
+        Log Out
+      </button>
+    </div>
+  </ng-template>
 
   <div class="dashboard-shell__content">
     <router-outlet />

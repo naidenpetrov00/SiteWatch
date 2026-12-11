@@ -57,7 +57,7 @@
   padding: 0.25rem;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .activity-breadcrumbs button {
@@ -71,7 +71,7 @@
   overflow: hidden;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1rem;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--sw-panel);
 }
 
 .activity-explorer__tree-panel {

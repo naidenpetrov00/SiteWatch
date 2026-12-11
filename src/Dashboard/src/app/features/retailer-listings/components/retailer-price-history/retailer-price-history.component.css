@@ -5,7 +5,7 @@
 
 .price-history__product {
   margin: 0;
-  color: rgba(15, 23, 42, 0.72);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .price-history__loading {
@@ -37,7 +37,7 @@
 
 .price-history__list > li {
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.75rem;
 }
 
@@ -60,7 +60,7 @@
 }
 
 .price-history dt {
-  color: rgba(15, 23, 42, 0.64);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 0.75rem;
   text-transform: uppercase;
 }

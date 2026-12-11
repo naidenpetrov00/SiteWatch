@@ -12,9 +12,9 @@
   display: grid;
   gap: 1rem;
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 1.25rem;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--sw-raised-panel);
 }
 
 .add-invoice-dialog__section-heading {
@@ -40,19 +40,19 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(15, 23, 42, 0.52);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .add-invoice-dialog__summary {
   margin: 0;
-  color: rgba(15, 23, 42, 0.7);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .add-invoice-dialog__payment-section {
   display: grid;
   gap: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(15, 23, 42, 0.1);
+  border-top: 1px solid var(--mat-sys-outline-variant);
 }
 
 .add-invoice-dialog__subsection-heading {
@@ -116,14 +116,14 @@
 
 .add-invoice-dialog__allocation-error {
   margin: 0;
-  color: #b91c1c;
+  color: var(--mat-sys-error);
   font-size: 0.875rem;
 }
 
 .add-invoice-dialog__file-field {
   display: grid;
   gap: 0.5rem;
-  color: rgba(15, 23, 42, 0.78);
+  color: var(--mat-sys-on-surface-variant);
   font-weight: 600;
 }
 
@@ -133,7 +133,7 @@
 
 .add-invoice-dialog__file-name {
   margin: 0;
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .add-invoice-dialog__supplier-option-title {
@@ -141,7 +141,7 @@
 }
 
 .add-invoice-dialog__supplier-option-subtitle {
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 0.875rem;
 }
 

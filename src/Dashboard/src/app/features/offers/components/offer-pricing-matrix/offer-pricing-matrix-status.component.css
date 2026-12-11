@@ -9,8 +9,8 @@
 }
 
 .offer-pricing__feedback--success {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--sw-success);
+  background: var(--sw-success-container);
 }
 
 .offer-pricing__feedback--error {

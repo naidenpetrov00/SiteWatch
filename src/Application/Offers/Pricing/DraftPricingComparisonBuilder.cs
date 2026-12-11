@@ -45,8 +45,13 @@ public static class DraftPricingComparisonBuilder
                     source.Where(row => options[row.OfferProductLineId].All(option => option.RetailerId != retailer.RetailerId))
                         .Select(row => row.OfferProductLineId).ToList())).ToList();
         var groups = source.GroupBy(row => (row.ProductId, row.PackageQuantity, row.PackageUnit)).ToList();
-        var completeRetailer = source.Count == 0 ? null : coverage.Where(row => row.MissingLineIds.Count == 0)
-            .OrderBy(row => groups.Sum(group => GroupCost(group, row.RetailerId)))
+        var completeCosts = coverage.Where(row => source.Count > 0 && row.MissingLineIds.Count == 0)
+            .ToDictionary(row => row.RetailerId, row => groups.Sum(group => GroupCost(group, row.RetailerId)));
+        coverage = coverage.Select(row => completeCosts.TryGetValue(row.RetailerId, out var cost)
+            ? row with { CompletePurchaseCost = ExactCommercialTotalsDto.FormatAmount(cost) }
+            : row).ToList();
+        var completeRetailer = coverage.Where(row => completeCosts.ContainsKey(row.RetailerId))
+            .OrderBy(row => completeCosts[row.RetailerId])
             .ThenBy(row => Retailer.NormalizeNameKey(row.RetailerName), StringComparer.Ordinal)
             .ThenBy(row => row.RetailerId).Select(row => (Guid?)row.RetailerId).FirstOrDefault();
 
@@ -94,7 +99,13 @@ public static class DraftPricingComparisonBuilder
             return new DraftPricingReviewRow(row.OfferProductLineId, row.Title,
                 row.RequiredQuantity + row.OptionalQuantity, current?.RetailerId, current?.RetailerDisplayName,
                 current?.Amount, current?.Basis, currentTotal, options[row.OfferProductLineId], proposed,
-                proposed is not null && proposed.ObservationId != current?.RetailerPriceObservationId);
+                proposed is not null && proposed.ObservationId != current?.RetailerPriceObservationId)
+            {
+                CurrentObservationId = current?.RetailerPriceObservationId,
+                RequiredQuantity = row.RequiredQuantity,
+                OptionalQuantity = row.OptionalQuantity,
+                QuantityUnit = row.PackageQuantity.HasValue ? "packs" : "items"
+            };
         }).ToList();
         var complete = source.Count > 0 && selected.Count == source.Count
             && selected.Values.Select(option => option.RetailerId).Distinct().Count() == 1;
@@ -193,7 +204,13 @@ public static class DraftPricingComparisonBuilder
 
         return new DraftPriceOption(retailer.RetailerId, retailer.DisplayName, price.Id, price.Amount, price.Basis,
             purchase.Cost, (cell.ComparableRequiredTotal ?? 0m) + (cell.ComparableOptionalTotal ?? 0m),
-            CanSellMetres(row, price.Basis));
+            CanSellMetres(row, price.Basis))
+        {
+            RequiredPurchaseCost = row.RequiredQuantity > 0
+                ? ExactCommercialTotalsDto.FormatAmount(DraftPurchase(row, row.RequiredQuantity, price.Amount,
+                    price.Basis, fractionalMetres.Contains(price.Id))?.Cost)
+                : null
+        };
     }
 
     private static (decimal Quantity, decimal Cost, string Unit)? DraftPurchase(

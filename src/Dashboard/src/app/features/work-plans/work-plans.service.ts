@@ -38,6 +38,15 @@ export class WorkPlansService {
     }
   }
 
+  async reloadAdminPlan(siteId: string, proposalId: string): Promise<WorkPlanDetails> {
+    const plan = await this.get(siteId, proposalId, false);
+    this.queryClient.setQueriesData<WorkPlanDetails>({
+      queryKey: ['work-plans', 'detail', siteId, proposalId],
+      predicate: query => query.queryKey[5] === true
+    }, plan);
+    return plan;
+  }
+
   assign(siteId: string, proposalId: string, version: string, assigneeId: string): Promise<void> {
     return firstValueFrom(this.http.put<void>(`${this.url(siteId, proposalId)}/assignee`, { version, assigneeId }));
   }

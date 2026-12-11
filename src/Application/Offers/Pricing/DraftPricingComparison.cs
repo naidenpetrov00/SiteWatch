@@ -20,7 +20,10 @@ public sealed record DraftPriceOption(
     string Basis,
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal PurchaseCost,
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal CommercialTotal,
-    bool CanSellFractionalMetres);
+    bool CanSellFractionalMetres)
+{
+    public string? RequiredPurchaseCost { get; init; }
+}
 
 /// <summary>Shows the current selection and the proposed price before a draft is changed.</summary>
 public sealed record DraftPricingReviewRow(
@@ -28,10 +31,19 @@ public sealed record DraftPricingReviewRow(
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal? CurrentPrice,
     string? CurrentBasis,
     [property: JsonNumberHandling(JsonNumberHandling.WriteAsString)] decimal? CurrentCommercialTotal,
-    IReadOnlyList<DraftPriceOption> Options, DraftPriceOption? Proposed, bool ChangesSelection);
+    IReadOnlyList<DraftPriceOption> Options, DraftPriceOption? Proposed, bool ChangesSelection)
+{
+    public Guid? CurrentObservationId { get; init; }
+    public decimal RequiredQuantity { get; init; }
+    public decimal OptionalQuantity { get; init; }
+    public string QuantityUnit { get; init; } = "items";
+}
 
 /// <summary>Identifies the draft rows a supplier cannot price.</summary>
-public sealed record DraftPricingCoverage(Guid RetailerId, string RetailerName, IReadOnlyList<Guid> MissingLineIds);
+public sealed record DraftPricingCoverage(Guid RetailerId, string RetailerName, IReadOnlyList<Guid> MissingLineIds)
+{
+    public string? CompletePurchaseCost { get; init; }
+}
 
 /// <summary>Shows the purchase quantity and cost for a supplier's group of resulting price selections.</summary>
 public sealed record DraftPurchaseAllocation(

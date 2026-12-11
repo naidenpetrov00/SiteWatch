@@ -12,9 +12,10 @@ import { OfferManualItem } from '../../models/offer.models';
         <h3>{{ heading() }}</h3>
         <ul>
           @for (item of items(); track item.id) {
-            <li>
+            <li [class.changed]="changedRows().has(item.id)">
               <div>
                 <strong>{{ item.name }}</strong>
+                @if (changedRows().has(item.id)) { <small> · Added in this revision</small> }
                 <div>
                   {{ item.quantity }} {{ item.unit }}
                   × {{ item.unitPrice }} EUR = {{ item.lineTotal }} EUR
@@ -45,6 +46,7 @@ import { OfferManualItem } from '../../models/offer.models';
     ul { list-style: none; margin: 0; padding: 0; }
     li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; overflow-wrap: anywhere; }
     li + li { border-top: 1px solid var(--mat-sys-outline-variant); }
+    .changed { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
     .actions { display: flex; flex-wrap: wrap; }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -53,6 +55,7 @@ export class OfferManualItemsComponent {
   readonly heading = input.required<string>();
   readonly items = input.required<readonly OfferManualItem[]>();
   readonly editable = input(false);
+  readonly changedRows = input<ReadonlySet<string>>(new Set());
   readonly busy = input(false);
   readonly edit = output<OfferManualItem>();
   readonly remove = output<OfferManualItem>();

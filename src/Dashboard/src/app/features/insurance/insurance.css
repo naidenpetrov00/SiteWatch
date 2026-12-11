@@ -101,7 +101,7 @@ h1 {
 .insurance-table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--mat-sys-surface);
+  background: var(--sw-panel);
 }
 
 .insurance-table th,
@@ -113,7 +113,7 @@ h1 {
 
 .insurance-table th {
   color: var(--mat-sys-on-surface-variant);
-  background: var(--mat-sys-surface-container-low);
+  background: var(--mat-sys-surface-container-high);
 }
 
 .insurance-section > :first-child {

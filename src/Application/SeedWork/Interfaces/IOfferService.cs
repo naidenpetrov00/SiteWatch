@@ -21,6 +21,9 @@ public interface IOfferService
         Guid siteId,
         Guid offerId,
         CancellationToken cancellationToken);
+    Task FinalizeAsync(FinalizeOfferCommand request, CancellationToken cancellationToken);
+    Task<InitialProposalReviewDto> ReviewInitialProposalAsync(
+        InitialProposalReviewQuery request, CancellationToken cancellationToken);
     Task<OfferFinalizationReadinessDto> GetReadinessAsync(
         Guid siteId,
         Guid offerId,

@@ -19,48 +19,65 @@ import {
   OFFER_STATUS_OPTIONS,
   OfferSummary
 } from '../models/offer.models';
+import { getOfferError } from '../utils/offer-error';
 import { OffersService } from '../services/offers.service';
 
 const OFFER_COLUMNS: readonly DataTableColumn<OfferSummary>[] = [
   {
     key: 'numberId',
-    label: 'Offer Number',
+    label: 'Offer #',
     sortable: true,
-    cellType: 'button',
-    filter: { kind: 'number', placeholder: 'Filter Offer Number' },
-    ariaLabelAccessor: (offer) => `Open Offer ${offer.numberId}`
+    filter: { kind: 'number', placeholder: 'Filter offer number' }
   },
   {
     key: 'title',
-    label: 'Internal Title',
+    label: 'Offer',
     sortable: true,
-    filter: { kind: 'text', placeholder: 'Filter Internal Title' },
-    displayFormatter: (value) =>
-      typeof value === 'string' && value.length > 0 ? value : 'Untitled offer'
+    filter: { kind: 'text', placeholder: 'Filter title' },
+    displayFormatter: (_, offer) => offer.title || 'Untitled offer'
   },
   {
     key: 'status',
     label: 'Status',
     sortable: true,
-    filter: {
-      kind: 'select',
-      placeholder: 'Filter Status',
-      options: OFFER_STATUS_OPTIONS
-    }
+    displayFormatter: (_, offer) => {
+      const current = offer.hasOpenChangeRequest ? 'Changes requested' :
+        offer.currentProposalStatus === 'Draft' ? 'Proposal draft' : offer.currentProposalStatus ?? offer.status;
+      if (offer.activeRevisionDraftId) return `${current} · Revision draft`;
+      return offer.status === 'Archived' && current !== 'Archived' ? `${current} · Offer archived` : current;
+    },
+    filter: { kind: 'select', placeholder: 'Offer status', options: OFFER_STATUS_OPTIONS }
   },
   {
-    key: 'created',
-    label: 'Created',
-    sortable: true,
-    displayFormatter: formatDateTime
+    key: 'exactAmount',
+    label: 'Total',
+    sortable: false,
+    align: 'end',
+    displayFormatter: (_, offer) => offer.exactAmount
+      ? `${offer.isPartialAmount ? 'Partial total · ' : ''}${offer.exactAmount} ${offer.currencyCode ?? 'EUR'}`
+      : 'Unavailable'
   },
   {
-    key: 'lastModified',
-    label: 'Modified',
-    sortable: true,
-    displayFormatter: formatDateTime
+    key: 'id',
+    label: 'Next action',
+    sortable: false,
+    align: 'end',
+    cellType: 'button',
+    displayFormatter: (_, offer) => actionLabel(offer),
+    ariaLabelAccessor: offer => `${actionLabel(offer)} for offer ${offer.numberId}`
   }
-] as const;
+];
+
+function actionLabel(offer: OfferSummary): string {
+  if (offer.activeRevisionDraftId) return 'Continue revision';
+  if (offer.hasOpenChangeRequest) return 'Review request';
+  if (offer.currentProposalStatus === 'Accepted') return 'Open Work Plan';
+  if (offer.currentProposalStatus === 'Draft' || offer.status === 'Finalized' && !offer.currentProposalId) {
+    return 'Issue Proposal';
+  }
+  if (offer.currentProposalId) return 'View proposal';
+  return offer.status === 'Draft' ? 'Continue editing' : 'View offer';
+}
 
 @Component({
   selector: 'app-site-offers-page',
@@ -74,6 +91,8 @@ export class SiteOffersPage {
   private readonly router = inject(Router);
 
   readonly siteId = input.required<string>();
+  readonly createError = signal<string | null>(null);
+  readonly creating = this.offersService.createOfferMutation.isPending;
   readonly tableState = signal<DataTableState<OfferSummary> | null>(null);
   readonly columns = OFFER_COLUMNS;
   readonly pageSize = 50;
@@ -103,8 +122,33 @@ export class SiteOffersPage {
     this.tableState.set(state);
   }
 
+  async newOffer(): Promise<void> {
+    if (this.creating() || !this.site()) return;
+    const siteId = this.siteId();
+    this.createError.set(null);
+    try {
+      const offer = await this.offersService.createOffer(siteId);
+      await this.router.navigate(['/sites', siteId, 'offers', offer.id]);
+    } catch (error) {
+      this.createError.set(getOfferError(error, 'The draft offer could not be created.'));
+    }
+  }
+
   async openOffer(offer: OfferSummary): Promise<void> {
-    await this.router.navigate(['/sites', this.siteId(), 'offers', offer.id]);
+    const site = ['/sites', this.siteId()];
+    if (offer.activeRevisionOfferId) {
+      await this.router.navigate([...site, 'offers', offer.activeRevisionOfferId]);
+      return;
+    }
+    const id = offer.activeRevisionDraftId ?? offer.currentProposalId;
+    if (id) {
+      const area = offer.currentProposalStatus === 'Accepted' ? 'work-plans' : 'proposals';
+      await this.router.navigate([...site, area, id],
+        { queryParams: actionLabel(offer) === 'Issue Proposal' ? { review: '1' } : {} });
+      return;
+    }
+    await this.router.navigate([...site, 'offers', offer.id],
+      { queryParams: actionLabel(offer) === 'Issue Proposal' ? { review: '1' } : {} });
   }
 
   isLoading(): boolean {
@@ -120,15 +164,4 @@ export class SiteOffersPage {
       this.offersService.siteOffersQuery.isError()
     );
   }
-}
-
-function formatDateTime(value: unknown): string {
-  if (typeof value !== 'string') {
-    return '';
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  }).format(new Date(value));
 }

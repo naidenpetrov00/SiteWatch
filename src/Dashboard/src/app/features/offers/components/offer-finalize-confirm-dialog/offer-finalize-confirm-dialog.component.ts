@@ -42,6 +42,7 @@ export class OfferFinalizeConfirmDialogComponent {
   );
   readonly canSubmit = computed(() =>
     this.readiness()?.canFinalize === true &&
+    !!this.readiness()?.reviewVersion &&
     !this.loading() &&
     !this.offersService.finalizationReadinessQuery.isError() &&
     !this.submitting()
@@ -59,12 +60,13 @@ export class OfferFinalizeConfirmDialogComponent {
   }
 
   async confirm(): Promise<void> {
-    if (!this.canSubmit()) return;
+    const version = this.readiness()?.reviewVersion;
+    if (!this.canSubmit() || !version) return;
 
     this.error.set(null);
     this.submitting.set(true);
     try {
-      await this.offersService.finalizeOffer(this.data.siteId, this.data.offerId);
+      await this.offersService.finalizeOffer(this.data.siteId, this.data.offerId, version);
       this.dialogRef.close(true);
     } catch (error) {
       this.error.set(getOfferError(error));

@@ -1,3 +1,4 @@
+using Application.Proposals;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
 using FluentValidation;
@@ -12,7 +13,25 @@ public sealed record OfferFinalizationReadinessQuery(Guid SiteId, Guid OfferId)
 
 /// <summary>Permanently finalizes a ready draft Offer.</summary>
 [Authorize(Roles = UserRoles.Administrator)]
-public sealed record FinalizeOfferCommand(Guid SiteId, Guid OfferId) : IRequest;
+public sealed record FinalizeOfferCommand(Guid SiteId, Guid OfferId,
+    string? ReviewVersion = null, InitialProposalFields? ProposalFields = null) : IRequest;
+
+/// <summary>Reviews the saved offer and the entered terms before preparing an initial Proposal.</summary>
+[Authorize(Roles = UserRoles.Administrator)]
+public sealed record InitialProposalReviewQuery(Guid SiteId, Guid OfferId, InitialProposalFields Fields)
+    : IRequest<InitialProposalReviewDto>;
+
+/// <summary>Contains the reviewed offer, recipient, and blockers for preparing a Proposal.</summary>
+public sealed record InitialProposalReviewDto(
+    string Version, OfferFinalizationReadinessDto Readiness, ProposalRecipientReview? Recipient,
+    IReadOnlyList<string> BlockingReasons);
+
+public sealed class InitialProposalReviewHandler(IOfferService offers)
+    : IRequestHandler<InitialProposalReviewQuery, InitialProposalReviewDto>
+{
+    public Task<InitialProposalReviewDto> Handle(InitialProposalReviewQuery request, CancellationToken token) =>
+        offers.ReviewInitialProposalAsync(request, token);
+}
 
 public sealed class OfferFinalizationReadinessValidator
     : AbstractValidator<OfferFinalizationReadinessQuery>
@@ -48,5 +67,5 @@ public sealed class FinalizeOfferHandler(IOfferService offerService)
     public Task Handle(
         FinalizeOfferCommand command,
         CancellationToken cancellationToken) =>
-        offerService.FinalizeAsync(command.SiteId, command.OfferId, cancellationToken);
+        offerService.FinalizeAsync(command, cancellationToken);
 }

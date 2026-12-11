@@ -9,7 +9,7 @@
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(circle at top, rgba(244, 63, 94, 0.14), transparent 30%),
+    radial-gradient(circle at top, color-mix(in srgb, var(--mat-sys-primary) 12%, transparent), transparent 30%),
     linear-gradient(180deg, var(--mat-sys-surface-container-low), var(--mat-sys-surface));
 }
 
@@ -48,7 +48,8 @@
 .login-page__card {
   border-radius: 28px;
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+  background-color: var(--sw-panel);
+  box-shadow: 0 24px 60px var(--sw-shadow-strong);
 }
 
 .login-page__content {

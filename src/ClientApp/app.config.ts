@@ -5,6 +5,7 @@ export default {
     name: "MyApp",
     slug: "myapp",
     orientation: "portrait",
+    userInterfaceStyle: "automatic",
     extra: {
       API_URL: process.env.API_URL,
     },
