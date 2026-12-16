@@ -1,0 +1,38 @@
+:host { display: block; min-inline-size: 0; }
+
+.proposal-material-list__materials { margin: 0; padding: 0; list-style: none; }
+
+.proposal-material-list__material {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(auto, 35%);
+  align-items: baseline;
+  gap: .75rem;
+  padding-block: .4rem;
+}
+
+.proposal-material-list__material + .proposal-material-list__material {
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.proposal-material-list__material:last-child { padding-block-end: 0; }
+small { display: block; color: var(--mat-sys-on-surface-variant); }
+.proposal-material-list__excluded { color: var(--sw-warning); }
+.proposal-material-list__material-meta { text-align: end; }
+.proposal-material-list__amount { font-variant-numeric: tabular-nums; }
+
+a {
+  display: block;
+  color: var(--mat-sys-primary);
+  font-size: .85rem;
+  text-underline-offset: .15em;
+}
+
+a:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+
+a mat-icon {
+  width: .85rem;
+  height: .85rem;
+  margin-inline-start: .2rem;
+  font-size: .85rem;
+  vertical-align: text-bottom;
+}
