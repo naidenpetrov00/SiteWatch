@@ -64,6 +64,8 @@ internal sealed partial class ProposalService : IProposalService
             .ThenInclude(activity => activity.Sections)
             .Include(item => item.ProductLines)
             .ThenInclude(line => line.PriceSelection)
+            .Include(item => item.ProductLines)
+            .ThenInclude(line => line.OfferProductRequirement)
             .AsSplitQuery()
             .SingleOrDefaultAsync(
                 item => item.Id == offerId && item.SiteId == siteId,
@@ -245,6 +247,14 @@ internal sealed partial class ProposalService : IProposalService
                     throw new ProposalConflictException("The Proposal recipient no longer has access to this Site.");
                 }
                 proposal.EnsureCanIssue();
+                if (proposal.RevisionNumber == 1 && proposal.ProductLines.Any(line =>
+                    !line.SourceOfferActivitySectionId.HasValue
+                    || (line.SelectedPriceAmount.HasValue && line.SelectedProductUrl is null)))
+                {
+                    var references = await LoadHistoricalBreakdownReferencesAsync(proposal, cancellationToken);
+                    proposal.CompleteProductBreakdown(references);
+                }
+
                 byte[] pdf;
                 try
                 {
@@ -327,6 +337,7 @@ internal sealed partial class ProposalService : IProposalService
             : null;
         return ProposalDetailsDto.From(proposal, supersededBy) with
         {
+            Breakdown = await LoadBreakdownAsync(proposal, cancellationToken),
             Difference = difference,
             BaseProposalId = previous?.Id,
             BaseRevisionNumber = previous?.RevisionNumber,

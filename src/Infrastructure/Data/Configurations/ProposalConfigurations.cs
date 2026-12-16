@@ -72,6 +72,7 @@ public sealed class ProposalConfiguration : IEntityTypeConfiguration<Proposal>
         builder.Property(proposal => proposal.ProductDiscountAmount).HasPrecision(18, 2);
         builder.Property(proposal => proposal.ProductTotalAfterDiscount).HasPrecision(18, 2);
         builder.Property(proposal => proposal.Total).HasPrecision(18, 2);
+        builder.Property(proposal => proposal.HasSavedBreakdown).HasDefaultValue(false).IsRequired();
         builder.Property(proposal => proposal.RowVersion).IsRowVersion();
         builder.Ignore(proposal => proposal.ExcludesUnpricedOptionalItems);
 
@@ -190,6 +191,7 @@ public sealed class ProposalProductLineConfiguration
         builder.Property(line => line.RequiredQuantity).HasPrecision(28, 8);
         builder.Property(line => line.OptionalQuantity).HasPrecision(28, 8);
         builder.Property(line => line.SelectedRetailerDisplayName).HasMaxLength(200);
+        builder.Property(line => line.SelectedProductUrl).HasMaxLength(RetailerListing.MaxProductUrlLength);
         builder.Property(line => line.SelectedPriceAmount).HasPrecision(18, 2);
         builder.Property(line => line.SelectedPriceCurrencyCode).HasMaxLength(3);
         builder.Property(line => line.RequiredTotal).HasPrecision(18, 2);

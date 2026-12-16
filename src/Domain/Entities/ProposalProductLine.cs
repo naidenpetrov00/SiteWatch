@@ -12,6 +12,7 @@ public sealed class ProposalProductLine : BaseEntity
     public Guid ProposalId { get; private set; }
     public Proposal Proposal { get; private set; } = null!;
     public Guid SourceOfferProductLineId { get; private set; }
+    public Guid? SourceOfferActivitySectionId { get; private set; }
     public Guid ProductId { get; private set; }
     public int ProductNumberId { get; private set; }
     public string Title { get; private set; } = string.Empty;
@@ -27,6 +28,7 @@ public sealed class ProposalProductLine : BaseEntity
     public decimal OptionalQuantity { get; private set; }
     public Guid? SelectedRetailerId { get; private set; }
     public string? SelectedRetailerDisplayName { get; private set; }
+    public string? SelectedProductUrl { get; private set; }
     public decimal? SelectedPriceAmount { get; private set; }
     public string? SelectedPriceCurrencyCode { get; private set; }
     public PriceBasis? SelectedPriceBasis { get; private set; }
@@ -38,6 +40,7 @@ public sealed class ProposalProductLine : BaseEntity
     internal static ProposalProductLine Create(
         Proposal proposal,
         OfferProductLine source,
+        Guid? sourceOfferActivitySectionId,
         int sortOrder)
     {
         var selection = source.PriceSelection;
@@ -92,6 +95,7 @@ public sealed class ProposalProductLine : BaseEntity
             Proposal = proposal,
             ProposalId = proposal.Id,
             SourceOfferProductLineId = source.Id,
+            SourceOfferActivitySectionId = sourceOfferActivitySectionId,
             ProductId = source.ProductId,
             ProductNumberId = source.ProductNumberId,
             Title = source.Title,
@@ -107,6 +111,7 @@ public sealed class ProposalProductLine : BaseEntity
             OptionalQuantity = source.OptionalQuantity,
             SelectedRetailerId = selection?.RetailerId,
             SelectedRetailerDisplayName = selection?.RetailerDisplayName,
+            SelectedProductUrl = selection?.ProductUrl,
             SelectedPriceAmount = selection?.Amount,
             SelectedPriceCurrencyCode = selection?.CurrencyCode,
             SelectedPriceBasis = selection?.Basis,
@@ -117,5 +122,11 @@ public sealed class ProposalProductLine : BaseEntity
                 && selection is null,
             SortOrder = sortOrder
         };
+    }
+
+    internal void CompleteBreakdownReference(Guid? sourceOfferActivitySectionId, string? selectedProductUrl)
+    {
+        SourceOfferActivitySectionId ??= sourceOfferActivitySectionId;
+        SelectedProductUrl ??= selectedProductUrl;
     }
 }

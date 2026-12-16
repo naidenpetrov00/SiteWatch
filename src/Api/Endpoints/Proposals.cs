@@ -36,6 +36,7 @@ public sealed class Proposals : EndpointGroupBase
         group.MapGet("/proposals/{proposalId:guid}", GetProposal)
             .WithName("GetProposal")
             .WithSummary("Get a Proposal commercial snapshot")
+            .WithDescription("Includes the activity and material breakdown for issued versions.")
             .Produces<ProposalDetailsDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
         group.MapPut("/proposals/{proposalId:guid}", UpdateProposalMetadata)
@@ -102,6 +103,7 @@ public sealed class Proposals : EndpointGroupBase
         clientGroup.MapGet("/{proposalId:guid}", GetClientProposal)
             .WithName("GetClientProposal")
             .WithSummary("Get a Proposal snapshot addressed to the current user")
+            .WithDescription("Includes the activity and material breakdown for the issued version.")
             .Produces<ClientProposalDetailsDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
         clientGroup.MapPatch("/{proposalId:guid}/response", RespondToClientProposal)
