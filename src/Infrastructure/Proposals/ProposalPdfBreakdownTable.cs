@@ -134,11 +134,11 @@ internal static class ProposalPdfBreakdownTable
         string price,
         string total)
     {
-        // The number column already displays a matching prefix from the stored name.
-        var label = name.StartsWith(number + " ", StringComparison.Ordinal) ? name[number.Length..].TrimStart() : name;
+        var nameHasRowNumber = name.StartsWith(number, StringComparison.Ordinal)
+            && (name.Length == number.Length || char.IsWhiteSpace(name[number.Length]));
 
-        table.Cell().Element(CellStyle).AlignMiddle().AlignCenter().Text(number);
-        table.Cell().Element(CellStyle).Text(label).FontSize(11).Bold();
+        table.Cell().Element(CellStyle).AlignMiddle().AlignCenter().Text(nameHasRowNumber ? string.Empty : number);
+        table.Cell().Element(CellStyle).Text(name).FontSize(11).Bold();
         table.Cell().Element(CellStyle).AlignMiddle().AlignCenter().Text(unit);
         table.Cell().Element(CellStyle).AlignMiddle().AlignCenter().Text(Quantity(quantity));
         table.Cell().Element(CellStyle).AlignMiddle().AlignRight().Text(price);
