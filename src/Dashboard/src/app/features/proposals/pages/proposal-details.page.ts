@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,17 +14,21 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { OfferManualItemsComponent } from '../../offers/components/offer-manual-items/offer-manual-items.component';
+import { ProposalBreakdownComponent } from '../components/proposal-breakdown.component';
+import { ProposalBreakdownSummaryComponent } from '../components/proposal-breakdown-summary.component';
 import {
   ProposalIssueConfirmDialogComponent,
   ProposalIssueConfirmDialogData
 } from '../components/proposal-issue-confirm-dialog.component';
 import { ProposalsService } from '../services/proposals.service';
 import { getProposalError } from '../utils/proposal-error';
+import { formatProposalMoney } from '../utils/proposal-money';
 
 import { ProposalChangeRequestComponent } from '../components/proposal-change-request.component';
 import { ProposalReviewDialogComponent, ProposalReviewDialogData } from '../components/proposal-review-dialog.component';
@@ -35,8 +40,12 @@ import { ProposalDetails } from '../models/proposal.models';
     MatButtonModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
+    NgTemplateOutlet,
     OfferManualItemsComponent,
+    ProposalBreakdownComponent,
+    ProposalBreakdownSummaryComponent,
     ProposalChangeRequestComponent,
     ReactiveFormsModule,
     RouterLink
@@ -249,14 +258,7 @@ export class ProposalDetailsPage {
     );
   }
 
-  formatMoney(value: number | string | null | undefined): string {
-    if (value == null) return 'Unavailable';
-    if (typeof value === 'string') return `${value} EUR`;
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: 'EUR'
-    }).format(value);
-  }
+  protected readonly formatMoney = formatProposalMoney;
 
   formatQuantity(value: number): string {
     return new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(value);

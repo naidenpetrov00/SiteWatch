@@ -1,0 +1,31 @@
+@let commercial = pricing();
+@let activityDiscount = commercial.exactTotals?.activityDiscountAmount ?? commercial.activityDiscountAmount;
+@let productDiscount = commercial.exactTotals?.productDiscountAmount ?? commercial.productDiscountAmount;
+
+<h2>Summary</h2>
+<dl>
+  <div>
+    <dt>Labor</dt>
+    <dd>{{ formatMoney(commercial.exactTotals?.activitySubtotalBeforeDiscount ?? commercial.activitySubtotalBeforeDiscount) }}</dd>
+  </div>
+  <div>
+    <dt>Materials</dt>
+    <dd>{{ formatMoney(commercial.exactTotals?.productSubtotalBeforeDiscount ?? commercial.productSubtotalBeforeDiscount) }}</dd>
+  </div>
+  @if (+activityDiscount > 0) {
+    <div>
+      <dt>Labor Discount ({{ commercial.exactTotals?.activityDiscountPercentage ?? commercial.activityDiscountPercentage }}%)</dt>
+      <dd>−{{ formatMoney(activityDiscount) }}</dd>
+    </div>
+  }
+  @if (+productDiscount > 0) {
+    <div>
+      <dt>Materials Discount ({{ commercial.exactTotals?.productDiscountPercentage ?? commercial.productDiscountPercentage }}%)</dt>
+      <dd>−{{ formatMoney(productDiscount) }}</dd>
+    </div>
+  }
+  <div class="proposal-breakdown-summary__total">
+    <dt>Total</dt>
+    <dd>{{ formatMoney(total()) }}</dd>
+  </div>
+</dl>

@@ -376,7 +376,10 @@ internal sealed partial class ProposalService
     private async Task<ClientProposalDetailsDto> MapClientDetailsAsync(Proposal proposal, int? supersededBy, CancellationToken token)
     {
         var details = ClientProposalDetailsDto.From(proposal, supersededBy,
-            await LoadRequestsAsync(proposal.Id, token), ProposalActions.Today(clock.GetUtcNow()));
+            await LoadRequestsAsync(proposal.Id, token), ProposalActions.Today(clock.GetUtcNow())) with
+        {
+            Breakdown = await LoadBreakdownAsync(proposal, token)
+        };
         if (proposal.Status != ProposalStatus.Accepted)
         {
             return details;

@@ -13,11 +13,13 @@
   } @else if (hasLoadError()) {
     <p class="proposal-page__error" role="alert">The proposal could not be loaded.</p>
   } @else if (proposal(); as current) {
+    @let breakdown = current.breakdown;
     <header class="proposal-page__header">
       <div>
         <div class="proposal-page__title">
           <h1>Proposal #{{ current.numberId }}</h1>
-          <span class="proposal-page__status" [class.proposal-page__status--request]="current.openChangeRequest">
+          <span class="proposal-page__status" [class.proposal-page__status--request]="current.openChangeRequest"
+            [class.proposal-page__status--accepted]="breakdown && current.status === 'Accepted' && !current.openChangeRequest">
             {{ current.openChangeRequest && !isDraft() ? 'Changes requested' : current.status }}
           </span>
         </div>
@@ -31,7 +33,13 @@
       @if (current.hasPdf || current.canStartRevision || current.status === 'Accepted') {
         <div class="proposal-page__actions">
           @if (current.hasPdf) {
-            <button mat-flat-button type="button" (click)="downloadPdf(current.id)">Download PDF</button>
+            @if (breakdown) {
+              <button mat-stroked-button type="button" (click)="downloadPdf(current.id)">
+                <mat-icon>download</mat-icon>Download PDF
+              </button>
+            } @else {
+              <button mat-flat-button type="button" (click)="downloadPdf(current.id)">Download PDF</button>
+            }
           }
           @if (current.canStartRevision) {
             <button mat-stroked-button type="button" [disabled]="workflowPending()" (click)="startRevision(current)">
@@ -39,7 +47,13 @@
             </button>
           }
           @if (current.status === 'Accepted') {
-            <a mat-stroked-button [routerLink]="['/sites', current.siteId, 'work-plans', current.id]">Open Work Plan</a>
+            @if (breakdown) {
+              <a mat-flat-button [routerLink]="['/sites', current.siteId, 'work-plans', current.id]">
+                <mat-icon>assignment</mat-icon>Open Work Plan
+              </a>
+            } @else {
+              <a mat-stroked-button [routerLink]="['/sites', current.siteId, 'work-plans', current.id]">Open Work Plan</a>
+            }
           }
         </div>
       }
@@ -92,7 +106,9 @@
           </section>
         }
 
-        @if (isDraft() && current.workingOfferId) {
+        @if (breakdown) {
+          <app-proposal-breakdown [breakdown]="breakdown" />
+        } @else if (isDraft() && current.workingOfferId) {
           <section class="proposal-page__panel" aria-labelledby="working-positions">
             <div class="proposal-page__section-heading">
               <h2 id="working-positions">Revised positions</h2>
@@ -182,11 +198,14 @@
 
       <aside class="proposal-page__summary" aria-label="Proposal summary">
         <section class="proposal-page__panel">
-          <h2>Proposal summary</h2>
-          @if (isDraft() && current.revisionNumber > 1) {
+          @if (breakdown) {
+            <app-proposal-breakdown-summary [pricing]="current" [total]="breakdown.total" />
+          } @else if (isDraft() && current.revisionNumber > 1) {
+            <h2>Proposal summary</h2>
             <dl><div class="proposal-page__total"><dt>{{ current.difference?.isPartial ? 'Partial total' : 'Total' }}</dt>
               <dd>{{ formatMoney(current.difference?.exactTotal) }}</dd></div></dl>
           } @else {
+            <h2>Proposal summary</h2>
             <dl>
               <div><dt>Activities after discount</dt><dd>{{ formatMoney(current.exactTotals?.activityTotalAfterDiscount ?? current.activityTotalAfterDiscount) }}</dd></div>
               <div><dt>Materials after discount</dt><dd>{{ formatMoney(current.exactTotals?.productTotalAfterDiscount ?? current.productTotalAfterDiscount) }}</dd></div>
@@ -201,6 +220,18 @@
           @if (current.excludesUnpricedOptionalItems) {
             <p class="proposal-page__warning">{{ current.unpricedOptionalItemCount }} unpriced optional positions excluded.</p>
           }
+          @if (!breakdown) {
+            <ng-container *ngTemplateOutlet="proposalDetails" />
+          }
+        </section>
+
+        @if (breakdown) {
+          <div class="proposal-page__panel proposal-page__issued-details">
+            <ng-container *ngTemplateOutlet="proposalDetails" />
+          </div>
+        }
+
+        <ng-template #proposalDetails>
           <details>
             <summary>Deadline and payment terms</summary>
             <dl>
@@ -240,7 +271,7 @@
               </ul>
             }
           </details>
-        </section>
+        </ng-template>
 
         @if (isDraft() && current.revisionNumber > 1) {
           <button mat-stroked-button type="button" [disabled]="workflowPending()" (click)="discardRevision(current)">Discard revision draft</button>

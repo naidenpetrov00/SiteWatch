@@ -1,0 +1,65 @@
+@let details = breakdown();
+
+<section class="proposal-breakdown" aria-labelledby="breakdown-heading">
+  <header class="proposal-breakdown__heading">
+    <h2 id="breakdown-heading">Activities and Materials</h2>
+    <small>Before Discounts</small>
+  </header>
+
+  @for (activity of details.activities; track activity.id) {
+    @if (activity.sections.length) {
+      <details class="proposal-breakdown__group" [open]="activity.id === firstExpandableActivityId()">
+        <summary class="proposal-breakdown__row">
+          <mat-icon class="proposal-breakdown__chevron">chevron_right</mat-icon>
+          <span>
+            <strong>{{ activity.name }}</strong>
+            <small>{{ activity.sections.length }} {{ activity.sections.length === 1 ? 'subactivity' : 'subactivities' }}</small>
+          </span>
+          <strong class="proposal-breakdown__amount">{{ formatMoney(activity.total) }}</strong>
+        </summary>
+        <div class="proposal-breakdown__body">
+          @if (activity.description) { <p class="proposal-breakdown__description">{{ activity.description }}</p> }
+          @for (section of activity.sections; track section.id) {
+            <section class="proposal-breakdown__subactivity">
+              <div class="proposal-breakdown__line">
+                <div>
+                  <h3>{{ section.name }}</h3>
+                  <small>Labor · {{ section.requestedMeasurement }} {{ unitLabel(section.measurementUnit) }}</small>
+                </div>
+                <strong class="proposal-breakdown__amount">{{ formatMoney(section.laborTotal) }}</strong>
+              </div>
+              @if (section.products.length) {
+                <app-proposal-material-list [materials]="section.products" />
+              }
+            </section>
+          }
+        </div>
+      </details>
+    } @else {
+      <div class="proposal-breakdown__group proposal-breakdown__row proposal-breakdown__row--static">
+        <div>
+          <h3>{{ activity.name }}</h3>
+          @if (activity.description) { <p class="proposal-breakdown__description">{{ activity.description }}</p> }
+        </div>
+        <strong class="proposal-breakdown__amount">{{ formatMoney(activity.total) }}</strong>
+      </div>
+    }
+  }
+
+  @if (details.standaloneMaterials.length) {
+    <details class="proposal-breakdown__group">
+      <summary class="proposal-breakdown__row">
+        <mat-icon class="proposal-breakdown__chevron">chevron_right</mat-icon>
+        <span>
+          <strong>Other Materials</strong>
+          <small>{{ details.standaloneMaterials.length }} {{ details.standaloneMaterials.length === 1 ? 'item' : 'items' }}</small>
+        </span>
+      </summary>
+      <div class="proposal-breakdown__body">
+        <app-proposal-material-list [materials]="details.standaloneMaterials" />
+      </div>
+    </details>
+  } @else if (!details.activities.length) {
+    <p class="proposal-breakdown__empty">No activities or materials.</p>
+  }
+</section>

@@ -115,6 +115,9 @@ public sealed record ProposalDetailsDto(
     public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProposalBreakdownDto? Breakdown { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ExactCommercialTotalsDto ExactTotals => ExactCommercialTotalsDto.From(
             ActivitySubtotalBeforeDiscount, ActivityDiscountPercentage, ActivityDiscountAmount,
             ActivityTotalAfterDiscount, ProductSubtotalBeforeDiscount, ProductDiscountPercentage,
@@ -345,6 +348,9 @@ public sealed record ClientProposalDetailsDto(
     IReadOnlyList<ProposalProductLineDto> Products)
 {
     public IReadOnlyList<OfferManualItemDto> ManualItems { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProposalBreakdownDto? Breakdown { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ExactCommercialTotalsDto? ExactTotals { get; init; }

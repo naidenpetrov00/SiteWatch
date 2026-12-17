@@ -118,6 +118,11 @@ public static class DependencyInjection
         services.AddScoped<OfferService>();
         services.AddScoped<IOfferService>(provider => provider.GetRequiredService<OfferService>());
         services.AddScoped<IOfferPricingService, OfferPricingService>();
+        services.AddOptions<ProposalPdfOptions>()
+            .Bind(configuration.GetSection(ProposalPdfOptions.SectionName))
+            .Validate(options => options.Company.IsComplete(),
+                "ProposalPdf:Company requires a name, registration number, address, and representative.")
+            .ValidateOnStart();
         services.AddScoped<ProposalPdfRenderer>();
         services.AddScoped<ProposalDocumentBlobStorage>();
         services.AddScoped<IProposalService, ProposalService>();

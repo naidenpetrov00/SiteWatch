@@ -1,4 +1,4 @@
-import type { ExactCommercialTotals, OfferManualItem } from '../../offers/models/offer.models';
+import type { ExactCommercialTotals, OfferManualItem, OfferPriceBasis } from '../../offers/models/offer.models';
 
 export type ProposalStatus = 'Draft' | 'Issued' | 'Accepted' | 'Rejected' | 'Discarded';
 
@@ -101,7 +101,46 @@ export interface ProposalRevisionDifference {
   positions: readonly ProposalPositionChange[];
 }
 
+export interface ProposalBreakdown {
+  total: string;
+  activities: readonly ProposalBreakdownActivity[];
+  standaloneMaterials: readonly ProposalBreakdownMaterial[];
+}
+
+export interface ProposalBreakdownActivity {
+  id: string;
+  name: string;
+  description: string | null;
+  total: string;
+  sections: readonly ProposalBreakdownSection[];
+}
+
+export interface ProposalBreakdownSection {
+  id: string;
+  name: string;
+  requestedMeasurement: string;
+  measurementUnit: string;
+  laborTotal: string;
+  products: readonly ProposalBreakdownMaterial[];
+}
+
+export interface ProposalBreakdownMaterial {
+  id: string;
+  name: string;
+  quantity: string;
+  unit: string | null;
+  packageQuantity: string | null;
+  packageUnit: string | null;
+  unitPrice: string | null;
+  priceBasis: OfferPriceBasis | 'unit' | null;
+  total: string | null;
+  retailerName: string | null;
+  productUrl: string | null;
+  isOptionalPriceExcluded: boolean;
+}
+
 export interface ProposalDetails extends ProposalSummary {
+  breakdown?: ProposalBreakdown | null;
   initialReviewVersion?: string | null;
   difference?: ProposalRevisionDifference | null;
   siteNumberId: number;

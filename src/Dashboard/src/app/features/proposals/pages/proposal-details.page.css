@@ -30,6 +30,7 @@
   font-size: .82rem;
 }
 .proposal-page__status--request { color: var(--sw-warning); background: var(--sw-warning-container); }
+.proposal-page__status--accepted { color: var(--sw-success); background: var(--sw-success-container); }
 
 .proposal-page__layout {
   display: grid;
@@ -75,6 +76,8 @@
 .proposal-page thead th { background: var(--mat-sys-surface-container); }
 .proposal-page small { display: block; }
 .proposal-page__changed-row { background: var(--mat-sys-secondary-container); color: var(--mat-sys-on-secondary-container); }
+
+.proposal-page__issued-details > details:first-child { padding-block-start: 0; border-block-start: 0; }
 
 @media (max-width: 57rem) {
   .proposal-page__layout { grid-template-columns: minmax(0, 1fr); }

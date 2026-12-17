@@ -1,0 +1,42 @@
+<ul class="proposal-material-list__materials" role="list">
+  @for (material of materials(); track material.id) {
+    <li class="proposal-material-list__material">
+      <div>
+        <strong>{{ material.name }}</strong>
+        <small>
+          @if (material.packageQuantity !== null && material.packageUnit !== null) {
+            {{ material.quantity }} {{ material.quantity === '1' ? 'package' : 'packages' }}
+            · {{ material.packageQuantity }} {{ unitLabel(material.packageUnit) }} per package
+          } @else {
+            {{ material.quantity }} {{ material.unit ?? (material.quantity === '1' ? 'item' : 'items') }}
+          }
+        </small>
+        @if (material.isOptionalPriceExcluded) {
+          <small class="proposal-material-list__excluded">Unpriced optional material excluded</small>
+        } @else if (material.unitPrice !== null) {
+          <small>
+            {{ formatMoney(material.unitPrice) }}
+            @switch (material.priceBasis) {
+              @case ('package') { per package }
+              @case ('item') { per item }
+              @case ('unit') { per unit }
+            }
+          </small>
+        }
+      </div>
+      <div class="proposal-material-list__material-meta">
+        @if (!material.isOptionalPriceExcluded && material.total !== null) {
+          <strong class="proposal-material-list__amount">{{ formatMoney(material.total) }}</strong>
+        }
+        @if (material.productUrl) {
+          <a [href]="material.productUrl" target="_blank" rel="noopener"
+            [attr.aria-label]="(material.retailerName || 'View product') + ': ' + material.name + ' (opens in a new tab)'">
+            {{ material.retailerName || 'View product' }}<mat-icon>open_in_new</mat-icon>
+          </a>
+        } @else if (material.retailerName) {
+          <small>{{ material.retailerName }}</small>
+        }
+      </div>
+    </li>
+  }
+</ul>

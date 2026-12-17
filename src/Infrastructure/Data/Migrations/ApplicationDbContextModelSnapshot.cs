@@ -1973,6 +1973,11 @@ namespace Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("FirstViewedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("HasSavedBreakdown")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTimeOffset?>("IssuedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -2449,6 +2454,10 @@ namespace Infrastructure.Data.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
 
+                    b.Property<string>("SelectedProductUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<string>("SelectedRetailerDisplayName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2458,6 +2467,9 @@ namespace Infrastructure.Data.Migrations
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("SourceOfferActivitySectionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("SourceOfferProductLineId")
                         .HasColumnType("uniqueidentifier");
