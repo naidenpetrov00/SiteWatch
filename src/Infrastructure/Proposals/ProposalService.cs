@@ -1,4 +1,5 @@
 using System.Data;
+using System.Net.Mail;
 using Application.Offers.Pricing;
 using Application.Proposals;
 using Application.SeedWork.Exceptions;
@@ -258,9 +259,11 @@ internal sealed partial class ProposalService : IProposalService
                 byte[] pdf;
                 try
                 {
-                    pdf = pdfRenderer.Render(proposal, issuedAt);
+                    var breakdown = ProposalBreakdownDto.FromSnapshot(proposal);
+                    var issuerDisplayName = await GetIssuerDisplayNameAsync(issuedBy);
+                    pdf = pdfRenderer.Render(proposal, breakdown, issuedAt, issuerDisplayName);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     throw new ProposalConflictException("The Proposal PDF could not be generated from its snapshot.", exception);
                 }
@@ -301,6 +304,23 @@ internal sealed partial class ProposalService : IProposalService
 
             throw;
         }
+    }
+
+    private async Task<string?> GetIssuerDisplayNameAsync(string issuedBy)
+    {
+        var displayName = (await identityService.GetUserNameAsync(issuedBy))?.Trim();
+        if (string.IsNullOrEmpty(displayName)
+            || string.Equals(displayName, issuedBy, StringComparison.OrdinalIgnoreCase)
+            || Guid.TryParse(displayName, out _)
+            || displayName.All(char.IsAsciiDigit)
+            || MailAddress.TryCreate(displayName, out _)
+            || (user.Email is { Length: > 0 } email
+                && displayName.Contains(email, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        return displayName;
     }
 
     public async Task<ProposalDetailsDto> GetByIdAsync(

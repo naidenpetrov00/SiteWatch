@@ -13,7 +13,17 @@ public sealed record ProposalBreakdownDto(
 {
     public static ProposalBreakdownDto From(
         Proposal proposal,
-        IReadOnlyDictionary<Guid, (Guid? SourceOfferActivitySectionId, string? SelectedProductUrl)>? historicalReferences)
+        IReadOnlyDictionary<Guid, (Guid? SourceOfferActivitySectionId, string? SelectedProductUrl)>? historicalReferences) =>
+        proposal.HasSavedBreakdown
+            ? FromSnapshot(proposal)
+            : Build(proposal, line => historicalReferences?.GetValueOrDefault(line.Id) ?? default);
+
+    public static ProposalBreakdownDto FromSnapshot(Proposal proposal) =>
+        Build(proposal, line => (line.SourceOfferActivitySectionId, line.SelectedProductUrl));
+
+    private static ProposalBreakdownDto Build(
+        Proposal proposal,
+        Func<ProposalProductLine, (Guid? SourceOfferActivitySectionId, string? SelectedProductUrl)> getReference)
     {
         var sourceSectionIds = proposal.Activities.SelectMany(activity => activity.Sections)
             .GroupBy(section => section.SourceOfferActivitySectionId)
@@ -23,9 +33,7 @@ public sealed record ProposalBreakdownDto(
         var productsBySection = proposal.ProductLines.OrderBy(line => line.SortOrder).ThenBy(line => line.Id)
             .Select(line =>
             {
-                var (sourceSectionId, productUrl) = proposal.HasSavedBreakdown
-                    ? (line.SourceOfferActivitySectionId, line.SelectedProductUrl)
-                    : historicalReferences?.GetValueOrDefault(line.Id) ?? default;
+                var (sourceSectionId, productUrl) = getReference(line);
                 var sectionId = sourceSectionId is Guid id && sourceSectionIds.Contains(id) ? sourceSectionId : null;
                 decimal? total = line.RequiredTotal.HasValue || line.OptionalTotal.HasValue
                     ? (line.RequiredTotal ?? 0m) + (line.OptionalTotal ?? 0m)
