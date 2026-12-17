@@ -53,6 +53,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
     public decimal Total { get; private set; }
     public int UnpricedOptionalItemCount { get; private set; }
     public bool ExcludesUnpricedOptionalItems => UnpricedOptionalItemCount > 0;
+    public bool HasSavedBreakdown { get; private set; }
     public DateTimeOffset? IssuedAt { get; private set; }
     public string? IssuedBy { get; private set; }
     public DateTimeOffset? FirstViewedAt { get; private set; }
@@ -233,14 +234,20 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
             _activities.Add(ProposalActivity.Create(this, activity));
         }
 
+        var sourceSectionIds = _activities.SelectMany(activity => activity.Sections)
+            .Select(section => section.SourceOfferActivitySectionId)
+            .ToHashSet();
         var productSortOrder = 0;
         foreach (var line in sourceOffer.ProductLines
                      .OrderBy(item => item.ProposalSortOrder ?? int.MaxValue)
                      .ThenBy(item => item.ProductNumberId)
                      .ThenBy(item => item.Id))
         {
+            var sourceSectionId = line.OfferProductRequirement?.OfferActivitySectionId;
             _productLines.Add(
-                ProposalProductLine.Create(this, line, productSortOrder++));
+                ProposalProductLine.Create(this, line,
+                    sourceSectionId is Guid id && sourceSectionIds.Contains(id) ? id : null,
+                    productSortOrder++));
         }
 
         foreach (var item in sourceOffer.ManualItems)
@@ -249,6 +256,19 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
         }
 
         CalculateTotals();
+    }
+
+    public void CompleteProductBreakdown(
+        IReadOnlyDictionary<Guid, (Guid? SourceOfferActivitySectionId, string? SelectedProductUrl)> references)
+    {
+        EnsureDraft();
+        foreach (var line in _productLines)
+        {
+            if (references.TryGetValue(line.Id, out var reference))
+            {
+                line.CompleteBreakdownReference(reference.SourceOfferActivitySectionId, reference.SelectedProductUrl);
+            }
+        }
     }
 
     public void UpdateMetadata(
@@ -329,6 +349,7 @@ public sealed class Proposal : BaseAuditableEntity, IHasNumberId, IAgregateRoot
         }
 
         Document = document;
+        HasSavedBreakdown = true;
         Status = ProposalStatus.Issued;
         IssuedAt = issuedAt;
         IssuedBy = issuedBy;

@@ -142,6 +142,8 @@ Data/
   20261203135315_AddWorkPlansAndPurchasing.Designer.cs
   20261207152533_AddProposalSupplements.cs
   20261207152533_AddProposalSupplements.Designer.cs
+  20261216140952_AddProposalActivityBreakdown.cs
+  20261216140952_AddProposalActivityBreakdown.Designer.cs
   ApplicationDbContextModelSnapshot.cs
  SeedData/
   ActivityCatalogSeedData.cs
@@ -202,6 +204,7 @@ Properties/AssemblyInfo.cs
 Proposals/
  ProposalDocumentBlobStorage.cs
  ProposalPdfRenderer.cs
+ ProposalService.Breakdown.cs
  ProposalService.cs
  ProposalService.Difference.cs
  ProposalService.Revisions.cs

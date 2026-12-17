@@ -6,25 +6,15 @@ import { useFocusEffect } from "expo-router";
 
 import { Colors } from "@/config/constants/Colors";
 import { useColorPalette } from "@/hooks/useColorPalette";
-import { proposalKeys, useClientProposal, useDecideSupplement, useProposalChangeRequest, useRespondToProposal, useShareProposalPdf } from "../api";
+import { proposalKeys, useClientProposal, useDecideSupplement, useProposalChangeRequest, useRespondToProposal } from "../api";
 import type { ClientProposalDetails, ClientSupplement, ProposalChangeRequest, ProposalManualItem, ProposalResponseDecision, SupplementDecision } from "../types";
-import { formatProposalDateOnly, formatProposalTimestamp } from "../formatters";
+import { formatProposalDateOnly, formatProposalMoney as money, formatProposalQuantity as quantity, formatProposalTimestamp } from "../formatters";
+import ProposalBreakdown from "./ProposalBreakdown";
+import ProposalBreakdownSummary from "./ProposalBreakdownSummary";
+import ProposalDetailHeader from "./ProposalDetailHeader";
 import styles from "./ProposalScreens.styles";
 
 const unavailable = "—";
-const quantity = (value: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(value);
-const money = (value: number | string, currencyCode: string | null | undefined) => {
-  if (typeof value === "string") return `${value} ${currencyCode ?? "EUR"}`;
-  if (typeof currencyCode !== "string" || !currencyCode.trim()) {
-    return `${quantity(value)} (currency unavailable)`;
-  }
-
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(value);
-  } catch {
-    return `${quantity(value)} (${currencyCode})`;
-  }
-};
 const optionalText = (value: string | null | undefined) =>
   typeof value === "string" && value.trim() ? value : unavailable;
 const optionalQuantity = (value: number | null, unit: string | null) =>
@@ -176,7 +166,7 @@ function SupplementHistoryRow({ item, currency }: { item: ClientSupplement; curr
 
 function PendingSupplementCard({ item, proposalReference, currentTotal, currency, stacked, busy, notice, onDecision, onLayout }: {
   item: ClientSupplement;
-  proposalReference: string;
+  proposalReference?: string;
   currentTotal: string;
   currency: string;
   stacked: boolean;
@@ -192,7 +182,7 @@ function PendingSupplementCard({ item, proposalReference, currentTotal, currency
   return (
     <View onLayout={onLayout} style={[styles.section, { borderColor: palette.primary, backgroundColor: `${palette.primary}14` }]}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>Supplement awaiting your response</Text>
-      <Text style={[styles.muted, { color: palette.text }]}>{proposalReference}</Text>
+      {proposalReference ? <Text style={[styles.muted, { color: palette.text }]}>{proposalReference}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={[styles.text, { color: palette.text }]}>{notice}</Text> : null}
       <View style={[styles.supplementImpact, { borderColor: `${palette.text}26` }]}>
         {priceChanged || days !== 0 ? (
@@ -238,7 +228,25 @@ function ProposalSection({ section, proposal }: { section: string; proposal: Cli
   const palette = useColorPalette();
   const sectionStyle = [styles.section, { borderColor: `${palette.secondary}55` }];
   const isOriginal = proposal.status === "Accepted";
-  if (section === "identity") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Proposal</Text><DetailRow label="Number" value={`#${proposal.numberId} · Revision ${proposal.revisionNumber}`} /><DetailRow label="Status" value={proposal.openChangeRequestId ? "Changes Requested" : proposal.status} /><DetailRow label="Issued" value={formatProposalTimestamp(proposal.issuedAt)} /><DetailRow label="Valid until" value={formatProposalDateOnly(proposal.validUntil)} /><DetailRow label="Site" value={`#${proposal.siteNumberId} · ${proposal.siteName}`} /><DetailRow label="Address" value={proposal.siteAddress} /><DetailRow label="Recipient" value={proposal.recipientDisplayName} /><DetailRow label="Email" value={proposal.recipientEmail} /></View>;
+  if (section === "identity") {
+    return (
+      <View style={sectionStyle}>
+        <Text style={[styles.sectionTitle, { color: palette.text }]}>Proposal</Text>
+        {!proposal.breakdown ? (
+          <>
+            <DetailRow label="Number" value={`#${proposal.numberId} · Revision ${proposal.revisionNumber}`} />
+            <DetailRow label="Status" value={proposal.openChangeRequestId ? "Changes Requested" : proposal.status} />
+          </>
+        ) : null}
+        <DetailRow label="Issued" value={formatProposalTimestamp(proposal.issuedAt)} />
+        <DetailRow label="Valid until" value={formatProposalDateOnly(proposal.validUntil)} />
+        {!proposal.breakdown ? <DetailRow label="Site" value={`#${proposal.siteNumberId} · ${proposal.siteName}`} /> : null}
+        <DetailRow label="Address" value={proposal.siteAddress} />
+        <DetailRow label="Recipient" value={proposal.recipientDisplayName} />
+        <DetailRow label="Email" value={proposal.recipientEmail} />
+      </View>
+    );
+  }
   if (section === "interaction") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>Response</Text><DetailRow label="First viewed" value={proposal.firstViewedAt ? formatProposalTimestamp(proposal.firstViewedAt) : "Not viewed"} /><DetailRow label="Responded" value={proposal.respondedAt ? formatProposalTimestamp(proposal.respondedAt) : "Awaiting response"} /><DetailRow label="Comment" value={proposal.responseComment ?? "No comment provided"} /></View>;
   if (section === "changeRequests") return <ChangeRequests requests={proposal.changeRequests ?? []} />;
   if (section === "activities") return <View style={sectionStyle}><Text style={[styles.sectionTitle, { color: palette.text }]}>{isOriginal ? "Original Revision Activities" : "Activities"}</Text>{proposal.activities.map((activity) => <View key={activity.id} style={styles.item}><Text style={[styles.text, { color: palette.text, fontWeight: "700" }]}>#{activity.activityNumberId} · {optionalText(activity.name)}</Text><DetailRow label="Description" value={optionalText(activity.description)} />{activity.sections.map((item) => <Text key={item.id} style={[styles.muted, { color: palette.secondary }]}>{optionalText(item.name)}: Requested {quantity(item.requestedMeasurement)} {optionalText(item.measurementUnit)} · Basis {quantity(item.basisQuantity)} · {item.pricingMode === "free" ? "Free" : optionalMoney(item.priceAmount, proposal.currencyCode)} · Total {money(item.calculatedTotal, proposal.currencyCode)}</Text>)}</View>)}</View>;
@@ -282,7 +290,6 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
   const response = useRespondToProposal();
   const supplementResponse = useDecideSupplement();
   const changeRequest = useProposalChangeRequest();
-  const share = useShareProposalPdf();
   const queryClient = useQueryClient();
   const [pendingAction, setPendingAction] = useState<PendingProposalAction | null>(null);
   const [comment, setComment] = useState("");
@@ -297,6 +304,8 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
     if (isEnabled) void refetch();
   }, [isEnabled, refetch]));
   const proposal = query.data;
+  const breakdown = proposal?.breakdown;
+  const hasBreakdown = breakdown != null;
   const decision = pendingAction?.decision ?? null;
   const openRequestId = proposal?.openChangeRequestId;
   const withdrawalChanged = pendingAction?.decision === "WithdrawRequest" && pendingAction.requestId !== openRequestId;
@@ -307,19 +316,22 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
   const hasRequests = Boolean(proposal?.changeRequests?.length);
   const isMutating = response.isPending || changeRequest.isPending;
   const sections = useMemo<ProposalDetailItem[]>(() => [
+    ...(hasBreakdown ? ["breakdown", "breakdownSummary"] : []),
     ...(agreement && (supplementHistory.length || !pendingSupplement)
       ? ["supplementHistory", ...supplementHistory.map((supplement) => ({ supplement }))]
       : []),
     "identity",
     "interaction",
     ...(hasRequests ? ["changeRequests"] : []),
-    "activities",
-    ...(manualItems?.filter(item => item.kind === "activity") ?? []),
-    "products",
-    ...(manualItems?.filter(item => item.kind === "product") ?? []),
+    ...(hasBreakdown ? [] : [
+      "activities",
+      ...(manualItems?.filter(item => item.kind === "activity") ?? []),
+      "products",
+      ...(manualItems?.filter(item => item.kind === "product") ?? []),
+    ]),
     "terms",
-    "totals"
-  ], [agreement, hasRequests, manualItems, pendingSupplement, supplementHistory]);
+    ...(hasBreakdown ? [] : ["totals"]),
+  ], [agreement, hasBreakdown, hasRequests, manualItems, pendingSupplement, supplementHistory]);
 
   const revealPendingSupplement = useCallback((event: LayoutChangeEvent) => {
     if (!reviewSupplement || !pendingSupplement || revealedSupplement.current === pendingSupplement.id) return;
@@ -416,7 +428,7 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
   const accessLost = isAxiosError(query.error) && [401, 403, 404].includes(query.error.response?.status ?? 0);
   if (!proposal || !siteId || !proposalId || accessLost) return <View style={styles.centered}><Text style={styles.error}>This Proposal is unavailable or your Site access has changed.</Text><Pressable style={[styles.button, { backgroundColor: palette.primary }]} onPress={() => query.refetch()}><Text style={[styles.buttonText, { color: Colors.light.text }]}>Try again</Text></Pressable></View>;
 
-  const proposalReference = `Proposal #${proposal.numberId} · Revision ${proposal.revisionNumber}`;
+  const supplementProposalReference = hasBreakdown ? undefined : `Proposal #${proposal.numberId} · Revision ${proposal.revisionNumber}`;
   const currentTotal = money(agreement?.totals.currentAgreedTotal ?? proposal.currentAgreedTotal ?? proposal.exactTotals?.total ?? proposal.total, proposal.currencyCode);
 
   return <>
@@ -432,6 +444,12 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
             ? <SupplementHistoryRow item={item.supplement} currency={proposal.currencyCode} />
             : <ManualItemRow item={item} currencyCode={proposal.currencyCode} isOriginal={proposal.status === "Accepted"} />;
         }
+        if (item === "breakdown") {
+          return breakdown ? <ProposalBreakdown key={proposal.id} breakdown={breakdown} currencyCode={proposal.currencyCode} /> : null;
+        }
+        if (item === "breakdownSummary") {
+          return breakdown ? <ProposalBreakdownSummary proposal={proposal} total={breakdown.total} /> : null;
+        }
         if (item === "supplementHistory") {
           return (
             <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>
@@ -444,13 +462,21 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={query.refetch} tintColor={palette.primary} />}
       ListHeaderComponent={
         <View style={styles.detailHeader}>
-          <Text style={[styles.title, { color: palette.text }]}>{proposalReference}</Text>
+          <ProposalDetailHeader
+            numberId={proposal.numberId}
+            revisionNumber={proposal.revisionNumber}
+            status={proposal.status}
+            hasOpenChangeRequest={Boolean(proposal.openChangeRequestId)}
+            siteNumberId={proposal.siteNumberId}
+            siteName={proposal.siteName}
+            hasBreakdown={hasBreakdown}
+            stacked={stacked}
+            hasPdf={proposal.hasPdf}
+            siteId={siteId}
+            proposalId={proposalId}
+          />
           {proposal.status === "Accepted" ? (
             <>
-              <View style={[styles.cardHeader, stacked && styles.stackedHeader]}>
-                <Text style={[styles.text, { color: palette.text }]}>{proposal.siteName}</Text>
-                <Text style={[styles.status, { color: palette.text }, !stacked && [styles.statusPill, { backgroundColor: `${palette.text}12` }]]}>Accepted</Text>
-              </View>
               <View style={[styles.agreementSummary, { borderColor: `${palette.text}26` }]}>
                 <View style={[styles.cardHeader, stacked && styles.stackedHeader]}>
                   <Text style={[styles.muted, { color: palette.text }]}>Current Agreed Total</Text>
@@ -466,7 +492,7 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
               </View>
               {pendingSupplement ? (
                 <PendingSupplementCard key={pendingSupplement.id} item={pendingSupplement} currency={proposal.currencyCode}
-                  proposalReference={proposalReference} currentTotal={currentTotal} stacked={stacked}
+                  proposalReference={supplementProposalReference} currentTotal={currentTotal} stacked={stacked}
                   busy={supplementResponse.isPending || checkingSupplement}
                   notice={supplementNotice?.id === pendingSupplement.id ? supplementNotice.message : undefined}
                   onDecision={confirmSupplement} onLayout={revealPendingSupplement} />
@@ -493,9 +519,9 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
               <Text style={styles.warningText}>Superseded by revision {proposal.supersededByRevisionNumber}. This revision remains available for reference.</Text>
             </View>
           ) : null}
-          {proposal.openChangeRequestId ? (
+          {proposal.openChangeRequestId && !hasBreakdown ? (
             <Text style={[styles.status, { color: palette.text }]}>Changes Requested</Text>
-          ) : proposal.canReject && !proposal.canAccept ? (
+          ) : !proposal.openChangeRequestId && proposal.canReject && !proposal.canAccept ? (
             <Text style={[styles.status, { color: palette.icon }]}>Acceptance period ended</Text>
           ) : null}
           {message ? <Text style={styles.error}>{message}</Text> : null}
@@ -519,14 +545,6 @@ export default function ProposalDetailScreen({ siteId, proposalId, reviewSupplem
               <Pressable style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
                 onPress={() => openAction({ decision: "WithdrawRequest", requestId: openRequestId })}>
                 <Text style={[styles.buttonText, { color: palette.text }]}>Withdraw Request</Text>
-              </Pressable>
-            ) : null}
-            {proposal.hasPdf ? (
-              <Pressable accessibilityRole="button" disabled={share.isPending} style={[styles.button, styles.secondaryButton, { borderColor: palette.primary }]}
-                onPress={() => share.mutate({ siteId, proposalId }, { onError: () => setMessage("The PDF could not be downloaded or shared.") })}>
-                <Text style={[styles.buttonText, { color: palette.text }]}>
-                  {share.isPending ? "Preparing…" : proposal.status === "Accepted" ? "Original Proposal PDF" : "Share / Save PDF"}
-                </Text>
               </Pressable>
             ) : null}
           </View>

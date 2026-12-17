@@ -1,5 +1,37 @@
 const PLACEHOLDER = "—";
 
+const quantityFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 });
+
+export const formatProposalQuantity = (value: number) => quantityFormatter.format(value);
+
+export const formatProposalMoney = (value: number | string, currencyCode: string | null | undefined) => {
+  if (typeof value === "string") return `${value} ${currencyCode ?? "EUR"}`;
+  if (typeof currencyCode !== "string" || !currencyCode.trim()) {
+    return `${formatProposalQuantity(value)} (currency unavailable)`;
+  }
+
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(value);
+  } catch {
+    return `${formatProposalQuantity(value)} (${currencyCode})`;
+  }
+};
+
+const unitSymbols: Readonly<Record<string, string>> = { m2: "m²", m3: "m³" };
+const pluralUnits: Readonly<Record<string, string>> = {
+  piece: "pieces",
+  pack: "packs",
+  box: "boxes",
+  set: "sets",
+  roll: "rolls",
+  bag: "bags",
+};
+
+export const formatProposalMeasurement = (quantity: string, unit: string) => {
+  const label = unitSymbols[unit] ?? (quantity === "1" ? unit : pluralUnits[unit] ?? unit);
+  return `${quantity} ${label}`;
+};
+
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeZone: "UTC",

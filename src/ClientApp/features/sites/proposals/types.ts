@@ -79,6 +79,42 @@ export type ProposalManualItem = {
   lineTotal: string;
 };
 
+export type ProposalBreakdownMaterial = {
+  id: string;
+  name: string;
+  quantity: string;
+  unit: string | null;
+  packageQuantity: string | null;
+  packageUnit: string | null;
+  unitPrice: string | null;
+  priceBasis: "item" | "package" | "unit" | null;
+  total: string | null;
+  retailerName: string | null;
+  productUrl: string | null;
+  isOptionalPriceExcluded: boolean;
+};
+
+export type ProposalBreakdownSection = {
+  id: string;
+  name: string;
+  requestedMeasurement: string;
+  measurementUnit: string;
+  laborTotal: string;
+  products: readonly ProposalBreakdownMaterial[];
+};
+
+export type ProposalBreakdown = {
+  total: string;
+  activities: readonly {
+    id: string;
+    name: string;
+    description: string | null;
+    total: string;
+    sections: readonly ProposalBreakdownSection[];
+  }[];
+  standaloneMaterials: readonly ProposalBreakdownMaterial[];
+};
+
 export type ProposalChangeRequest = {
   id: string;
   revisionNumber: number;
@@ -155,6 +191,7 @@ export type ClientProposalDetails = ClientProposalSummary & {
   productTotalAfterDiscount: number;
   unpricedOptionalItemCount: number;
   hasPdf: boolean;
+  breakdown?: ProposalBreakdown | null;
   activities: readonly ProposalActivity[];
   products: readonly ProposalProduct[];
   manualItems?: readonly ProposalManualItem[];

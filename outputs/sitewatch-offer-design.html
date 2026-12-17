@@ -1,0 +1,544 @@
+<div id="sitewatch-offer-design" lang="bg">
+  <div class="nav nav-pills swd-views" role="tablist" aria-label="Изглед на офертата">
+    <button class="nav-link active" id="swd-desktop-tab" type="button" role="tab" aria-selected="true" aria-controls="swd-desktop">Dashboard</button>
+    <button class="nav-link" id="swd-mobile-tab" type="button" role="tab" aria-selected="false" aria-controls="swd-mobile">Мобилно приложение</button>
+  </div>
+  <div id="swd-desktop" role="tabpanel" aria-labelledby="swd-desktop-tab" class="swd-desktop">
+    <div class="swd-app">
+      <header class="swd-chrome">
+        <span class="swd-brand"><span class="swd-brand-mark">SW</span> SiteWatch Dashboard</span>
+        <span class="swd-chrome-nav">Управление на обекти</span>
+      </header>
+      <main class="swd-page" data-offer></main>
+      <section class="swd-page" data-work-plan hidden>
+        <button type="button" class="swd-back cursor-interaction" data-action="offer">← Към оферта #1042</button>
+        <div class="swd-identity swd-plan-title">
+          <h2>Работен план</h2>
+          <p>Апартамент „Изток“ · Оферта #1042 · Версия 2</p>
+        </div>
+        <div class="swd-plan-nav" aria-label="Работен план">
+          <button type="button" class="swd-button cursor-interaction" data-action="execution" aria-pressed="true">Изпълнение</button>
+          <button type="button" class="swd-button cursor-interaction" data-action="purchasing" aria-pressed="false">Покупки</button>
+        </div>
+        <section class="swd-panel swd-plan-panel" data-execution>
+          <p class="swd-subtle">Отговорник за плана · Иван Петров</p>
+          <dl class="swd-summary-items">
+            <div><dt>Боядисване на стени</dt><dd>В ход · 25%</dd></div>
+            <div><dt>Полагане на ламинат</dt><dd>Не е започнато</dd></div>
+            <div><dt>Монтаж на осветление</dt><dd>Не е започнато</dd></div>
+          </dl>
+        </section>
+        <section class="swd-panel swd-plan-panel" data-purchasing hidden>
+          <h3>Пазарен списък · Строй Маркет</h3>
+          <dl class="swd-summary-items">
+            <div><dt>Дълбокопроникващ грунд</dt><dd>2 бр. · Поръчано</dd></div>
+            <div><dt>Фина шпакловка</dt><dd>3 бр. · Поръчано</dd></div>
+            <div><dt>Миещ се бял латекс</dt><dd>2 бр. · Планирано</dd></div>
+          </dl>
+        </section>
+      </section>
+    </div>
+  </div>
+  <div id="swd-mobile" role="tabpanel" aria-labelledby="swd-mobile-tab" class="swd-mobile viz-dotted-background" hidden>
+    <div class="swd-app">
+      <header class="swd-chrome"><span aria-hidden="true">‹</span> Оферти</header>
+      <main class="swd-page" data-offer></main>
+    </div>
+  </div>
+  <dialog class="swd-dialog" aria-labelledby="swd-dialog-title">
+    <h3 id="swd-dialog-title"></h3>
+    <p class="swd-dialog-copy"></p>
+    <form method="dialog">
+      <button class="swd-button cursor-interaction" type="submit">Затвори</button>
+    </form>
+  </dialog>
+</div>
+
+<style>
+  #sitewatch-offer-design {
+    font-family: Roboto, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    --swd-border: light-dark(#e7dce0, #433942);
+    --swd-muted: light-dark(#63575d, #c8bdc7);
+    --swd-ink: light-dark(#241b20, #f3eaf1);
+    --swd-workspace: light-dark(#fcf8fa, #19161b);
+    --swd-paper: light-dark(#fff, #231f25);
+    --swd-raised: light-dark(#fbf4f7, #2b252d);
+    --swd-accent: light-dark(#a81658, #ffb1d1);
+    --swd-on-accent: light-dark(#fff, #410122);
+    --swd-accent-fill: light-dark(#fbe6ef, #402436);
+    --swd-success: light-dark(#276143, #a9ddbd);
+    --swd-success-fill: light-dark(#eaf5ee, #23382d);
+  }
+
+  #sitewatch-offer-design *, #sitewatch-offer-design *::before, #sitewatch-offer-design *::after { box-sizing: border-box; }
+  #sitewatch-offer-design [hidden] { display: none !important; }
+  #sitewatch-offer-design .swd-views { margin-block-end: 12px; }
+  #sitewatch-offer-design .swd-app {
+    overflow: hidden;
+    border: 1px solid var(--swd-border);
+    border-radius: 14px;
+    background: var(--swd-workspace);
+    color: var(--swd-ink);
+  }
+
+  #sitewatch-offer-design .swd-chrome {
+    min-height: 53px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 8px 22px;
+    border-bottom: 1px solid var(--swd-border);
+    background: var(--swd-raised);
+  }
+
+  #sitewatch-offer-design .swd-brand { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 720; }
+  #sitewatch-offer-design .swd-brand-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--swd-on-accent);
+    background: var(--swd-accent);
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  #sitewatch-offer-design .swd-chrome-nav,
+  #sitewatch-offer-design .swd-breadcrumb,
+  #sitewatch-offer-design .swd-subtle { color: var(--swd-muted); font-size: 12px; }
+  #sitewatch-offer-design .swd-page { max-width: 1160px; margin: auto; padding: 21px 24px 24px; }
+  #sitewatch-offer-design .swd-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 15px; }
+  #sitewatch-offer-design .swd-breadcrumb strong { color: var(--swd-ink); font-weight: 650; }
+  #sitewatch-offer-design .swd-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 19px; }
+  #sitewatch-offer-design .swd-identity h2 { font-size: 28px; line-height: 1.12; letter-spacing: -.025em; color: var(--swd-ink); }
+  #sitewatch-offer-design .swd-identity p { margin: 6px 0 0; color: var(--swd-muted); }
+  #sitewatch-offer-design .swd-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+  #sitewatch-offer-design .swd-status { padding: 3px 8px; border-radius: 999px; background: var(--swd-success-fill); color: var(--swd-success); font-size: 12px; font-weight: 650; }
+
+  #sitewatch-offer-design .swd-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  #sitewatch-offer-design .swd-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 8px 12px;
+    border: 1px solid var(--swd-border);
+    border-radius: 8px;
+    color: var(--swd-ink);
+    background: var(--swd-paper);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+
+  #sitewatch-offer-design .swd-button:hover { background: var(--swd-raised); }
+  #sitewatch-offer-design .swd-button--primary,
+  #sitewatch-offer-design .swd-button--primary:hover {
+    border-color: var(--swd-accent);
+    background: var(--swd-accent);
+    color: var(--swd-on-accent);
+  }
+
+  #sitewatch-offer-design .swd-button--primary:hover { filter: brightness(.92); }
+  #sitewatch-offer-design .swd-button i, #sitewatch-offer-design .swd-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  #sitewatch-offer-design .swd-button:focus-visible,
+  #sitewatch-offer-design .swd-activity summary:focus-visible,
+  #sitewatch-offer-design .swd-product-link:focus-visible,
+  #sitewatch-offer-design .swd-back:focus-visible { outline: 2px solid var(--swd-accent); outline-offset: -2px; }
+
+  #sitewatch-offer-design .swd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(215px, .39fr); gap: 16px; align-items: start; }
+  #sitewatch-offer-design .swd-panel { background: var(--swd-paper); border: 1px solid var(--swd-border); border-radius: 12px; }
+  #sitewatch-offer-design .swd-breakdown { overflow: hidden; }
+  #sitewatch-offer-design .swd-breakdown-head { display: flex; align-items: end; justify-content: space-between; gap: 8px; padding: 14px 16px; }
+  #sitewatch-offer-design .swd-breakdown-head h3, #sitewatch-offer-design .swd-commercial h3 { font-size: 15px; font-weight: 720; color: var(--swd-ink); }
+  #sitewatch-offer-design .swd-amount { white-space: nowrap; color: var(--swd-ink); font-variant-numeric: tabular-nums; }
+  #sitewatch-offer-design .swd-activity { border-top: 1px solid var(--swd-border); }
+  #sitewatch-offer-design .swd-activity > summary {
+    display: grid;
+    grid-template-columns: .65rem minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 15px;
+    min-height: 60px;
+    list-style: none;
+  }
+
+  #sitewatch-offer-design .swd-activity > summary::-webkit-details-marker { display: none; }
+  #sitewatch-offer-design .swd-activity > summary:hover, #sitewatch-offer-design .swd-activity[open] > summary { background: var(--swd-raised); }
+  #sitewatch-offer-design .swd-chevron {
+    width: 7px;
+    height: 7px;
+    border-right: 1.7px solid currentColor;
+    border-bottom: 1.7px solid currentColor;
+    color: var(--swd-muted);
+    transform: rotate(-45deg);
+    transition: transform 160ms ease;
+  }
+
+  #sitewatch-offer-design .swd-activity[open] .swd-chevron { transform: translateY(-2px) rotate(45deg); color: var(--swd-accent); }
+  #sitewatch-offer-design .swd-activity-title { display: block; font-size: 14px; font-weight: 730; line-height: 1.24; overflow-wrap: anywhere; }
+  #sitewatch-offer-design .swd-activity-sub { display: block; margin-top: 3px; }
+  #sitewatch-offer-design .swd-activity-total { font-size: 14px; font-weight: 730; }
+  #sitewatch-offer-design .swd-activity[open] .swd-activity-total { color: var(--swd-accent); }
+  #sitewatch-offer-design .swd-detail { padding: 0 15px 0 37px; border-top: 1px solid var(--swd-border); }
+  #sitewatch-offer-design .swd-section { padding: 12px 0; }
+  #sitewatch-offer-design .swd-section + .swd-section { border-top: 1px solid var(--swd-border); }
+  #sitewatch-offer-design .swd-section-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 8px;
+    align-items: start;
+  }
+
+  #sitewatch-offer-design .swd-section h4 { font-size: 13px; font-weight: 690; margin: 0; color: var(--swd-ink); }
+  #sitewatch-offer-design .swd-section .swd-amount { font-size: 13px; font-weight: 680; }
+  #sitewatch-offer-design .swd-products { list-style: none; margin: 8px 0 0; padding: 0 0 0 10px; border-left: 1px solid var(--swd-border); }
+  #sitewatch-offer-design .swd-product {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 7px 0;
+    font-size: 13px;
+  }
+
+  #sitewatch-offer-design .swd-product + .swd-product { border-top: 1px solid var(--swd-border); }
+  #sitewatch-offer-design .swd-product-title { color: var(--swd-ink); font-weight: 570; overflow-wrap: anywhere; }
+  #sitewatch-offer-design .swd-product .swd-amount { justify-self: end; }
+  #sitewatch-offer-design .swd-product-link {
+    display: inline-flex;
+    justify-self: end;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--swd-accent);
+    text-underline-offset: 3px;
+  }
+  #sitewatch-offer-design .swd-product-link svg { width: 11px; height: 11px; flex: 0 0 11px; }
+  #sitewatch-offer-design .swd-commercial { padding: 15px; }
+  #sitewatch-offer-design .swd-summary-items { margin: 10px 0; }
+  #sitewatch-offer-design .swd-summary-items div { display: grid; grid-template-columns: 1fr max-content; gap: 8px; padding: 5px 0; }
+  #sitewatch-offer-design .swd-summary-items dt { color: var(--swd-muted); font-size: 13px; margin: 0; }
+  #sitewatch-offer-design .swd-summary-items dd { margin: 0; }
+  #sitewatch-offer-design .swd-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    border-top: 1px solid var(--swd-border);
+    padding-block-start: 11px;
+    font-size: 14px;
+    font-weight: 720;
+  }
+
+  #sitewatch-offer-design .swd-total strong { font-size: 21px; letter-spacing: -.02em; }
+  #sitewatch-offer-design .swd-pdf-notice {
+    margin: -7px 0 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--swd-accent-fill);
+    font-size: 13px;
+  }
+
+  #sitewatch-offer-design .swd-back { padding: 5px 0; border: 0; background: none; color: var(--swd-accent); font: inherit; }
+  #sitewatch-offer-design .swd-plan-title { margin: 10px 0 16px; }
+  #sitewatch-offer-design .swd-plan-nav { display: flex; gap: 8px; margin-bottom: 10px; }
+  #sitewatch-offer-design .swd-plan-nav [aria-pressed="true"] { background: var(--swd-accent-fill); color: var(--swd-accent); }
+  #sitewatch-offer-design .swd-plan-panel { padding: 14px 16px; }
+  #sitewatch-offer-design .swd-plan-panel .swd-summary-items { margin-bottom: 0; }
+
+  #sitewatch-offer-design .swd-mobile {
+    --swd-border: light-dark(#e8e4df, #374044);
+    --swd-muted: light-dark(#5d666b, #b9c1c5);
+    --swd-ink: light-dark(#11181c, #ecedee);
+    --swd-workspace: light-dark(#faf8f6, #111516);
+    --swd-paper: light-dark(#fff, #1a2023);
+    --swd-raised: light-dark(#fff6ec, #2a2521);
+    --swd-accent: light-dark(#9a4105, #ffad68);
+    --swd-on-accent: light-dark(#2b1505, #2b1505);
+    --swd-accent-fill: light-dark(#ffead5, #403022);
+    --swd-success: light-dark(#276143, #a9ddbd);
+    --swd-success-fill: light-dark(#eaf5ee, #23382d);
+    padding: 13px;
+    border-radius: 12px;
+    font-family: system-ui, sans-serif;
+  }
+
+  #sitewatch-offer-design .swd-mobile .swd-app { max-width: 403px; margin: 0 auto; border-radius: 14px; }
+  #sitewatch-offer-design .swd-mobile .swd-page { padding: 15px 12px 16px; }
+  #sitewatch-offer-design .swd-mobile .swd-chrome { justify-content: start; min-height: 45px; background: var(--swd-paper); padding-inline: 14px; font-weight: 650; }
+  #sitewatch-offer-design .swd-mobile .swd-chrome span { font-size: 23px; line-height: 1; }
+  #sitewatch-offer-design .swd-mobile .swd-header { align-items: stretch; margin-bottom: 12px; gap: 9px; flex-direction: column; }
+  #sitewatch-offer-design .swd-mobile .swd-identity h2 { font-size: 23px; }
+  #sitewatch-offer-design .swd-mobile .swd-actions { justify-content: stretch; }
+  #sitewatch-offer-design .swd-mobile .swd-actions .swd-button {
+    flex-grow: 1;
+    min-height: 44px;
+    background: light-dark(#f37c13, #ffad68);
+    border-color: transparent;
+    color: var(--swd-on-accent);
+  }
+
+  #sitewatch-offer-design .swd-mobile .swd-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  #sitewatch-offer-design .swd-mobile .swd-breakdown-head { padding: 12px; }
+  #sitewatch-offer-design .swd-mobile .swd-activity > summary { padding-inline: 12px; gap: 9px; }
+  #sitewatch-offer-design .swd-mobile .swd-detail { padding-inline: 13px; }
+  #sitewatch-offer-design .swd-mobile .swd-commercial { padding: 12px; }
+  #sitewatch-offer-design .swd-mobile .swd-product-link { min-height: 30px; }
+
+  #sitewatch-offer-design .swd-dialog {
+    width: min(390px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: 19px;
+    border: 1px solid var(--swd-border);
+    border-radius: 12px;
+    background: var(--swd-paper);
+    color: var(--swd-ink);
+  }
+
+  #sitewatch-offer-design .swd-dialog::backdrop { background: color-mix(in srgb, var(--swd-ink) 30%, transparent); }
+  #sitewatch-offer-design .swd-dialog-copy { color: var(--swd-muted); overflow-wrap: anywhere; margin: 8px 0 15px; }
+
+  @media (max-width: 675px) {
+    #sitewatch-offer-design .swd-desktop .swd-grid { grid-template-columns: minmax(0, 1fr); }
+    #sitewatch-offer-design .swd-desktop .swd-page { padding-inline: 14px; }
+    #sitewatch-offer-design .swd-desktop .swd-chrome { padding-inline: 14px; }
+  }
+
+  @media (max-width: 420px) {
+    #sitewatch-offer-design .swd-chrome-nav { display: none; }
+    #sitewatch-offer-design .swd-mobile { padding-inline: 4px; }
+    #sitewatch-offer-design .swd-desktop .swd-detail { padding-inline: 13px; }
+  }
+
+  @media (pointer: coarse) {
+    #sitewatch-offer-design .swd-button, #sitewatch-offer-design .swd-mobile .swd-product-link, #sitewatch-offer-design .swd-back { min-height: 44px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #sitewatch-offer-design .swd-chevron { transition: none; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById("sitewatch-offer-design");
+  if (!root || root.dataset.ready) return;
+  root.dataset.ready = "true";
+
+  const activities = [
+    {
+      title: "Боядисване на стени",
+      sections: [
+        {
+          title: "Подготовка на стени", measurement: "42 м²", labour: 168,
+          products: [
+            { name: "Дълбокопроникващ грунд", unit: "бр.", quantity: 2, price: 22.50, shop: "Строй Маркет", slug: "grund" },
+            { name: "Фина шпакловка", unit: "бр.", quantity: 3, price: 18, shop: "Строй Маркет", slug: "shpaklovka" },
+          ],
+        },
+        {
+          title: "Нанасяне на латекс", measurement: "42 м²", labour: 252,
+          products: [
+            { name: "Миещ се бял латекс", unit: "бр.", quantity: 2, price: 58.50, shop: "Строй Маркет", slug: "lateks" },
+          ],
+        },
+      ],
+    },
+    {
+      title: "Полагане на ламинат",
+      sections: [
+        {
+          title: "Монтаж на настилка", measurement: "18 м²", labour: 180,
+          products: [
+            { name: "Ламинат, натурален дъб", unit: "пак.", quantity: 10, price: 23, shop: "Дом и ремонт", slug: "laminat" },
+          ],
+        },
+      ],
+    },
+    {
+      title: "Монтаж на осветление",
+      sections: [
+        {
+          title: "Свързване и монтаж", measurement: "2 бр.", labour: 120,
+          products: [
+            { name: "LED плафон", unit: "бр.", quantity: 2, price: 32.50, shop: "Дом и ремонт", slug: "led-plafon" },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const otherProducts = [
+    { name: "Предпазно фолио и лента", unit: "компл.", quantity: 1, price: 24.50 },
+  ];
+
+  const sections = activities.flatMap(activity => activity.sections);
+  const sum = (items, amount) => items.reduce((total, item) => total + amount(item), 0);
+  const lineTotal = product => product.quantity * product.price;
+  const labour = sum(sections, section => section.labour);
+  const materials = sum([...sections.flatMap(section => section.products), ...otherProducts], lineTotal);
+  const discount = labour * .05;
+  const formatter = new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR", currencyDisplay: "narrowSymbol" });
+  const money = value => formatter.format(value);
+
+  const icon = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+  const productRows = products => `
+    <ul class="swd-products">
+      ${products.map(product => `
+        <li class="swd-product">
+          <span class="swd-product-title">${product.name}</span>
+          <strong class="swd-amount">${money(lineTotal(product))}</strong>
+          <span class="swd-subtle">${product.quantity} ${product.unit} × ${money(product.price)}</span>
+          ${product.shop ? `
+            <a class="swd-product-link cursor-interaction"
+              href="https://shop.example/${product.slug}"
+              data-shop="${product.shop}" aria-label="${product.name} в ${product.shop}">
+              ${product.shop} ${icon("external-link")}
+            </a>` : ""}
+        </li>
+      `).join("")}
+    </ul>`;
+
+  const sectionRows = activitySections => activitySections.map(section => `
+    <section class="swd-section">
+      <div class="swd-section-line">
+        <h4>${section.title}</h4>
+        <span class="swd-amount">${money(section.labour)}</span>
+        <span class="swd-subtle">Труд · ${section.measurement}</span>
+      </div>
+      ${productRows(section.products)}
+    </section>
+  `).join("");
+
+  const disclosure = ({ title, subtitle, total, body, open = false }) => `
+    <details class="swd-activity"${open ? " open" : ""}>
+      <summary class="cursor-interaction">
+        <span class="swd-chevron" aria-hidden="true"></span>
+        <span>
+          <span class="swd-activity-title">${title}</span>
+          <span class="swd-activity-sub swd-subtle">${subtitle}</span>
+        </span>
+        <strong class="swd-amount swd-activity-total">${money(total)}</strong>
+      </summary>
+      <div class="swd-detail">${body}</div>
+    </details>`;
+
+  const activityRows = activities.map((activity, index) => {
+    const count = activity.sections.length;
+    return disclosure({
+      title: activity.title,
+      subtitle: count === 1 ? "1 поддейност" : `${count} поддейности`,
+      total: sum(activity.sections, section => section.labour + sum(section.products, lineTotal)),
+      body: sectionRows(activity.sections),
+      open: index === 0,
+    });
+  }).join("");
+
+  const otherRows = disclosure({
+    title: "Други материали",
+    subtitle: "1 позиция",
+    total: sum(otherProducts, lineTotal),
+    body: `<div class="swd-section">${productRows(otherProducts)}</div>`,
+  });
+
+  function renderOffer(container, mobile) {
+    container.innerHTML = `
+      ${mobile ? "" : `<nav class="swd-breadcrumb" aria-label="Път до офертата">
+        <span>Обекти</span><span aria-hidden="true">/</span><span>Апартамент „Изток“</span>
+        <span aria-hidden="true">/</span><strong>Оферти</strong>
+      </nav>`}
+      <div class="swd-header">
+        <div class="swd-identity">
+          <div class="swd-title-line"><h2>Оферта #1042</h2><span class="swd-status">Приета</span></div>
+          <p>Апартамент „Изток“ · Версия 2</p>
+        </div>
+        <div class="swd-actions">
+          <button class="swd-button ${mobile ? "swd-button--primary" : ""} cursor-interaction" type="button" data-action="pdf">
+            ${icon("download")} Изтегли PDF
+          </button>
+          ${mobile ? "" : `<button class="swd-button swd-button--primary cursor-interaction" type="button" data-action="work-plan">
+            ${icon("clipboard-list")} Отвори работен план
+          </button>`}
+        </div>
+      </div>
+      <p class="swd-pdf-notice" role="status" hidden></p>
+      <div class="swd-grid">
+        <section class="swd-panel swd-breakdown" aria-label="Дейности и материали">
+          <div class="swd-breakdown-head"><h3>Дейности и материали</h3><span class="swd-subtle">Преди отстъпка</span></div>
+          ${activityRows}
+          ${otherRows}
+        </section>
+        <aside class="swd-panel swd-commercial" aria-label="Обобщение на офертата">
+          <h3>Обобщение</h3>
+          <dl class="swd-summary-items">
+            <div><dt>Труд</dt><dd class="swd-amount">${money(labour)}</dd></div>
+            <div><dt>Материали</dt><dd class="swd-amount">${money(materials)}</dd></div>
+            <div><dt>Отстъпка за труд (5%)</dt><dd class="swd-amount">${money(-discount)}</dd></div>
+          </dl>
+          <div class="swd-total"><span>Крайна сума</span><strong class="swd-amount">${money(labour + materials - discount)}</strong></div>
+        </aside>
+      </div>`;
+  }
+
+  renderOffer(root.querySelector(".swd-desktop [data-offer]"), false);
+  renderOffer(root.querySelector(".swd-mobile [data-offer]"), true);
+  globalThis.lucide?.createIcons({ attrs: { width: 15, height: 15, "stroke-width": 1.7 } });
+
+  const dialog = root.querySelector("dialog");
+  const desktopOffer = root.querySelector(".swd-desktop [data-offer]");
+  const workPlan = root.querySelector("[data-work-plan]");
+  const execution = workPlan.querySelector("[data-execution]");
+  const purchasing = workPlan.querySelector("[data-purchasing]");
+  const executionButton = workPlan.querySelector('[data-action="execution"]');
+  const purchasingButton = workPlan.querySelector('[data-action="purchasing"]');
+
+  root.addEventListener("click", event => {
+    const shop = event.target.closest("[data-shop]");
+    if (shop) {
+      event.preventDefault();
+      dialog.querySelector("h3").textContent = shop.dataset.shop;
+      dialog.querySelector("p").textContent = `Примерна продуктова страница · ${shop.href}`;
+      dialog.showModal();
+      return;
+    }
+
+    const action = event.target.closest("[data-action]");
+    if (!action) return;
+
+    switch (action.dataset.action) {
+      case "pdf": {
+        const notice = action.closest("[data-offer]").querySelector(".swd-pdf-notice");
+        notice.hidden = false;
+        notice.textContent = "Оттук клиентът сваля издадения PDF за оферта #1042, версия 2.";
+        break;
+      }
+      case "work-plan":
+        desktopOffer.hidden = true;
+        workPlan.hidden = false;
+        workPlan.querySelector(".swd-back").focus();
+        break;
+      case "offer":
+        workPlan.hidden = true;
+        desktopOffer.hidden = false;
+        desktopOffer.querySelector('[data-action="work-plan"]').focus();
+        break;
+      case "execution":
+      case "purchasing": {
+        const showExecution = action === executionButton;
+        execution.hidden = !showExecution;
+        purchasing.hidden = showExecution;
+        executionButton.setAttribute("aria-pressed", String(showExecution));
+        purchasingButton.setAttribute("aria-pressed", String(!showExecution));
+        break;
+      }
+    }
+  });
+})();
+</script>
