@@ -203,7 +203,12 @@ Products/Services/
 Properties/AssemblyInfo.cs
 Proposals/
  ProposalDocumentBlobStorage.cs
+ ProposalPdfBreakdownTable.cs
+ ProposalPdfFormatting.cs
+ ProposalPdfHeader.cs
+ ProposalPdfOptions.cs
  ProposalPdfRenderer.cs
+ ProposalPdfSummary.cs
  ProposalService.Breakdown.cs
  ProposalService.cs
  ProposalService.Difference.cs
