@@ -36,6 +36,15 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasMaxLength(500)
             .IsRequired(false);
 
+        builder.Property(invoice => invoice.SupplierName).HasMaxLength(250);
+        builder.Property(invoice => invoice.SupplierVatNumber).HasMaxLength(32);
+        builder.Property(invoice => invoice.RecipientName).HasMaxLength(250);
+        builder.Property(invoice => invoice.RecipientAddress).HasMaxLength(500);
+        builder.Property(invoice => invoice.RecipientEik).HasMaxLength(13);
+        builder.Property(invoice => invoice.RecipientVatNumber).HasMaxLength(32);
+        builder.Property(invoice => invoice.Currency).HasMaxLength(3);
+        builder.Property(invoice => invoice.Iban).HasMaxLength(34);
+
         builder.Property(invoice => invoice.Email)
             .HasMaxLength(256)
             .IsRequired(false);
@@ -85,5 +94,10 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .WithMany()
             .HasForeignKey(invoice => invoice.SubmittedFromSiteId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(invoice => invoice.Lines)
+            .WithOne()
+            .HasForeignKey(line => line.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -6,6 +6,8 @@ using Application.Invoices.Queries;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Models;
 using Application.SeedWork.Security;
+using FluentValidation;
+using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +32,35 @@ public class Invoices : EndpointGroupBase
             .MapGroupCustom(customGroupName: "dashboard")
             .RequireAuthorization(AuthorizationPolicies.Administrator);
         var fileAccessGroup = app.MapGroupCustom(customGroupName: "invoices");
+        var drafts = group.MapGroup("/drafts");
+
+        drafts.MapPost("", CreateDraft)
+            .DisableAntiforgery()
+            .WithName("CreateInvoiceDraft")
+            .WithSummary("Create an invoice draft from one PDF")
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
+        drafts.MapGet("", ListDrafts)
+            .WithName("ListInvoiceDrafts")
+            .WithSummary("List invoice drafts awaiting review")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .ProducesValidationProblem();
+        drafts.MapGet("/{invoiceId:guid}", GetDraft)
+            .WithName("GetInvoiceDraft")
+            .WithSummary("Get an invoice draft and its PDF address")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+        drafts.MapGet("/{invoiceId:guid}/file", DownloadDraftFile)
+            .WithName("DownloadInvoiceDraftFile")
+            .WithSummary("Open the original invoice draft PDF")
+            .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost(string.Empty, CreateInvoice);
         group.MapPut("/{invoiceId:guid}", UpdateInvoice);
@@ -69,6 +100,52 @@ public class Invoices : EndpointGroupBase
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
         dashboardGroup.MapGet("/invoices", GetDashboardInvoices);
+    }
+
+    [RequestSizeLimit(InvoiceFileValidation.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InvoiceFileValidation.MaxRequestSize)]
+    private static async Task<Created<CreateInvoiceDraftResponse>> CreateDraft(
+        IMediator mediator,
+        HttpRequest request,
+        [FromForm] IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (request.Form.Files.Count != 1)
+        {
+            throw new ValidationException([new ValidationFailure("file", "Supply exactly one PDF document.")]);
+        }
+
+        await using var stream = file.OpenReadStream();
+        var uploadedFile = new UploadedInvoiceFile(stream, file.FileName, file.ContentType, file.Length);
+        var id = await mediator.Send(new CreateInvoiceDraftCommand(uploadedFile), cancellationToken);
+        return TypedResults.Created($"/invoices/drafts/{id}", new CreateInvoiceDraftResponse(id));
+    }
+
+    private static async Task<Ok<PagedResult<InvoiceDraftSummary>>> ListDrafts(
+        IMediator mediator, CancellationToken cancellationToken, int pageIndex = 0, int pageSize = 50)
+    {
+        var result = await mediator.Send(new ListInvoiceDraftsQuery(pageIndex, pageSize), cancellationToken);
+        return TypedResults.Ok(result);
+    }
+
+    private static async Task<Ok<InvoiceDraftDetails>> GetDraft(
+        IMediator mediator, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var draft = await mediator.Send(new GetInvoiceDraftQuery(invoiceId), cancellationToken);
+        return TypedResults.Ok(draft with { FileUrl = $"/invoices/drafts/{invoiceId}/file" });
+    }
+
+    private static async Task<FileStreamHttpResult> DownloadDraftFile(
+        IMediator mediator, HttpResponse response, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var file = await mediator.Send(new DownloadInvoiceDraftFileQuery(invoiceId), cancellationToken);
+        SetSensitiveResponseHeaders(response);
+        response.ContentLength = file.ContentLength;
+        response.GetTypedHeaders().ContentDisposition = new ContentDispositionHeaderValue("inline")
+        {
+            FileNameStar = file.FileName
+        };
+        return TypedResults.File(file.Stream, file.ContentType);
     }
 
     private static async Task<IResult> CreateInvoice(
@@ -239,4 +316,7 @@ public class Invoices : EndpointGroupBase
     }
 
     public sealed record CreateInvoiceFromFileResponse(Guid Id);
+
+    /// <summary>Identifies the newly created invoice draft.</summary>
+    public sealed record CreateInvoiceDraftResponse(Guid Id);
 }

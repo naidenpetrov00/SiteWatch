@@ -20,8 +20,19 @@ public static class InvoiceFileValidation
             "image/heif"
         };
 
-    public static async Task<UploadedInvoiceFile> ValidateAndBufferAsync(
+    public static Task<UploadedInvoiceFile> ValidateAndBufferAsync(
         UploadedInvoiceFile file,
+        CancellationToken cancellationToken) =>
+        ValidateAndBufferAsync(file, pdfOnly: false, cancellationToken);
+
+    public static Task<UploadedInvoiceFile> ValidatePdfAndBufferAsync(
+        UploadedInvoiceFile file,
+        CancellationToken cancellationToken) =>
+        ValidateAndBufferAsync(file, pdfOnly: true, cancellationToken);
+
+    private static async Task<UploadedInvoiceFile> ValidateAndBufferAsync(
+        UploadedInvoiceFile file,
+        bool pdfOnly,
         CancellationToken cancellationToken)
     {
         if (file.Length <= 0)
@@ -41,6 +52,11 @@ public static class InvoiceFileValidation
         }
 
         var contentType = file.ContentType.Trim();
+        if (pdfOnly && !string.Equals(contentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            throw InvalidFile("Only PDF files are allowed.");
+        }
+
         if (!AllowedContentTypes.Contains(contentType))
         {
             throw InvalidFile("Only PDF and supported image files are allowed.");

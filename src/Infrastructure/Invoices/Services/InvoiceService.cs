@@ -18,6 +18,82 @@ namespace Infrastructure.Invoices.Services;
 
 public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mapper) : IInvoiceService
 {
+    public async Task CreateDraftAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId));
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<PagedResult<InvoiceDraftSummary>> ListDraftsAsync(
+        ListInvoiceDraftsQuery request, CancellationToken cancellationToken)
+    {
+        var drafts = ReviewDrafts();
+        var totalCount = await drafts.CountAsync(cancellationToken);
+        var offset = (long)request.PageIndex * request.PageSize;
+        if (offset >= totalCount)
+        {
+            return new PagedResult<InvoiceDraftSummary>([], totalCount, totalCount);
+        }
+
+        var items = await drafts
+            .OrderByDescending(invoice => invoice.Created)
+            .ThenByDescending(invoice => invoice.NumberId)
+            .ThenBy(invoice => invoice.Id)
+            .Skip((int)offset)
+            .Take(request.PageSize)
+            .Select(invoice => new InvoiceDraftSummary(invoice.Id, invoice.NumberId, invoice.Created))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<InvoiceDraftSummary>(items, totalCount, totalCount);
+    }
+
+    public async Task<InvoiceDraftDetails> GetDraftAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var draft = await ReviewDrafts()
+            .Where(invoice => invoice.Id == invoiceId)
+            .Select(invoice => new InvoiceDraftDetails(
+                invoice.Id,
+                invoice.NumberId,
+                invoice.Created,
+                new InvoiceDraftParty(invoice.SupplierName, invoice.Address, invoice.TaxIdentifier, invoice.SupplierVatNumber),
+                new InvoiceDraftParty(invoice.RecipientName, invoice.RecipientAddress, invoice.RecipientEik, invoice.RecipientVatNumber),
+                invoice.InvoiceNumber,
+                invoice.Date,
+                invoice.TaxEventDate,
+                invoice.PaymentTerm,
+                invoice.Currency,
+                invoice.TotalValueExcludingVat,
+                invoice.VatRate,
+                invoice.Vat,
+                invoice.TotalValueIncludingVat,
+                invoice.PaymentMethod,
+                invoice.Iban,
+                invoice.Lines
+                    .OrderBy(line => line.Position)
+                    .Select(line => new InvoiceDraftLine(
+                        line.Position, line.Code, line.Description, line.Quantity, line.Unit,
+                        line.UnitPrice, line.Discount, line.Amount))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return draft ?? throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
+    }
+
+    public Task<bool> DraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken) =>
+        ReviewDrafts().AnyAsync(invoice => invoice.Id == invoiceId, cancellationToken);
+
+    public async Task EnsureDraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        if (!await DraftExistsAsync(invoiceId, cancellationToken))
+        {
+            throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
+        }
+    }
+
+    private IQueryable<Invoice> ReviewDrafts() => dbContext.Invoices
+        .AsNoTracking()
+        .Where(invoice => invoice.Status == InvoiceStatus.PendingReview);
+
     public async Task<Guid> CreateAsync(CreateInvoiceCommand request, CancellationToken cancellationToken)
     {
         var supplierDetails = await GetSupplierDetailsAsync(
@@ -90,7 +166,8 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
     {
         var invoice = await dbContext.Invoices
             .Include(item => item.SitePayments)
-            .SingleOrDefaultAsync(item => item.Id == request.InvoiceId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.Id == request.InvoiceId
+                && item.Status != InvoiceStatus.PendingReview, cancellationToken);
 
         if (invoice is null)
         {
@@ -147,7 +224,8 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
     {
         var invoice = await dbContext.Invoices
             .Include(item => item.SitePayments)
-            .SingleOrDefaultAsync(item => item.Id == request.InvoiceId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.Id == request.InvoiceId
+                && item.Status != InvoiceStatus.PendingReview, cancellationToken);
 
         if (invoice is null)
         {
@@ -186,6 +264,7 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
     {
         return await dbContext.Invoices
             .AsNoTracking()
+            .Where(invoice => invoice.Status != InvoiceStatus.PendingReview)
             .ToPagedResultAsync<Domain.Entities.Invoice, DashboardInvoiceDto, DashboardInvoicesQuery>(
                 request,
                 DashboardInvoicesQuery.Table,
@@ -292,7 +371,8 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
         CancellationToken cancellationToken)
     {
         if (!await dbContext.Invoices.AsNoTracking()
-                .AnyAsync(invoice => invoice.Id == invoiceId, cancellationToken))
+                .AnyAsync(invoice => invoice.Id == invoiceId
+                    && invoice.Status != InvoiceStatus.PendingReview, cancellationToken))
         {
             throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
         }

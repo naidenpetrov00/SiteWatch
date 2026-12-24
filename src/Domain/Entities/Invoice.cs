@@ -7,6 +7,7 @@ namespace Domain.Entities;
 public sealed class Invoice : BaseAuditableEntity, IHasNumberId
 {
     private readonly HashSet<SitePayment> _sitePayments = [];
+    private readonly List<InvoiceLine> _lines = [];
 
     private Invoice()
     {
@@ -23,6 +24,15 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public DateTimeOffset? Date { get; private set; }
     public string? TaxIdentifier { get; private set; }
     public string? Address { get; private set; }
+    public string? SupplierName { get; private set; }
+    public string? SupplierVatNumber { get; private set; }
+    public string? RecipientName { get; private set; }
+    public string? RecipientAddress { get; private set; }
+    public string? RecipientEik { get; private set; }
+    public string? RecipientVatNumber { get; private set; }
+    public DateTimeOffset? TaxEventDate { get; private set; }
+    public string? Currency { get; private set; }
+    public string? Iban { get; private set; }
     public string? Email { get; private set; }
     public string? PhoneNumber { get; private set; }
     public string? ContactPerson { get; private set; }
@@ -35,6 +45,14 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public DateTimeOffset? PaymentTime { get; private set; }
     public string? PaymentMethod { get; private set; }
     public IReadOnlyCollection<SitePayment> SitePayments => _sitePayments;
+    public IReadOnlyCollection<InvoiceLine> Lines => _lines;
+
+    public static Invoice CreateDraft(Guid id) => new()
+    {
+        Id = Guard.Against.Default(id),
+        Created = DateTimeOffset.UtcNow,
+        Status = InvoiceStatus.PendingReview
+    };
 
     public static Invoice Create(
         Guid supplierId,
