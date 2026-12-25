@@ -1,11 +1,36 @@
 <div class="dashboard-shell">
-  <mat-toolbar class="dashboard-shell__toolbar" color="primary">
+  <mat-toolbar
+    class="dashboard-shell__toolbar"
+    color="primary"
+    (keydown.escape)="closeNavigation(primaryNavigation)"
+    (document:keydown.escape)="onNavigationMenuEscape($event)"
+  >
     <a class="dashboard-shell__brand" [routerLink]="insuranceOnly() ? '/insurance' : '/'" aria-label="SiteWatch dashboard home">
       <span class="dashboard-shell__brand-mark">SW</span>
       <span class="dashboard-shell__brand-text">SiteWatch Dashboard</span>
     </a>
 
-    <nav class="dashboard-shell__nav" aria-label="Dashboard navigation" cdkMenuBar>
+    <button
+      #navigationToggle
+      mat-button
+      type="button"
+      class="dashboard-shell__nav-toggle"
+      aria-controls="dashboard-primary-navigation"
+      [attr.aria-expanded]="navigationOpen()"
+      (click)="navigationOpen.set(!navigationOpen())"
+    >
+      <mat-icon aria-hidden="true">menu</mat-icon>
+      Navigation
+    </button>
+
+    <nav
+      #primaryNavigation
+      id="dashboard-primary-navigation"
+      class="dashboard-shell__nav"
+      [class.dashboard-shell__nav--open]="navigationOpen()"
+      aria-label="Dashboard navigation"
+      cdkMenuBar
+    >
       @if (insuranceOnly()) {
         <a cdkMenuItem mat-button class="dashboard-shell__nav-button"
           routerLink="/insurance" routerLinkActive="dashboard-shell__nav-button--active">
@@ -70,7 +95,7 @@
   </mat-toolbar>
 
   <ng-template #invoiceMenu>
-    <div class="dashboard-shell__menu-panel" cdkMenu>
+    <div class="dashboard-shell__menu-panel" cdkMenu data-dashboard-navigation-menu>
       <a
         cdkMenuItem
         class="dashboard-shell__menu-item"
@@ -93,7 +118,7 @@
   </ng-template>
 
   <ng-template #sitesMenu>
-    <div class="dashboard-shell__menu-panel" cdkMenu>
+    <div class="dashboard-shell__menu-panel" cdkMenu data-dashboard-navigation-menu>
       <a
         cdkMenuItem
         class="dashboard-shell__menu-item"
@@ -124,7 +149,7 @@
   </ng-template>
 
   <ng-template #administrationMenu>
-    <div class="dashboard-shell__menu-panel" cdkMenu>
+    <div class="dashboard-shell__menu-panel" cdkMenu data-dashboard-navigation-menu>
       <a
         cdkMenuItem
         class="dashboard-shell__menu-item"
@@ -229,6 +254,6 @@
   </ng-template>
 
   <div class="dashboard-shell__content">
-    <router-outlet />
+    <router-outlet (activate)="closeNavigation(primaryNavigation)" />
   </div>
 </div>

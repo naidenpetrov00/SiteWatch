@@ -147,6 +147,21 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+@media (max-width: 60rem) {
+  :host(:not([hidden])) {
+    display: block;
+    min-inline-size: 0;
+  }
+
+  .data-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .data-table__filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+}
+
 @media (max-width: 48rem) {
   .data-table {
     padding: 1rem;

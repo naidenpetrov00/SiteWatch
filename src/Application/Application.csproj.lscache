@@ -160,6 +160,7 @@ Insurance/
 Invoices/
  Commands/
   CreateInvoice.cs
+  CreateInvoiceDraft.cs
   CreateInvoiceFromFile.cs
   CreateInvoiceValidator.cs
   InvoiceFileValidation.cs
@@ -172,6 +173,7 @@ Invoices/
   DashboardInvoices.cs
   DashboardInvoicesQuery.Table.cs
   DashboardInvoicesQueryValidator.cs
+  InvoiceDrafts.cs
   InvoiceFileAccess.cs
   SiteInvoiceDto.cs
   SiteInvoices.cs

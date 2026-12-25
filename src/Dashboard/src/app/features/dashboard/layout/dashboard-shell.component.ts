@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
 import {
   IsActiveMatchOptions,
   Router,
@@ -41,14 +48,49 @@ export class DashboardShellComponent {
 
   private readonly router = inject(Router);
   private readonly identityAuthService = inject(IdentityAuthService);
+  private readonly navigationToggle = viewChild.required('navigationToggle', {
+    read: ElementRef<HTMLButtonElement>
+  });
   readonly insuranceOnly = inject(AuthSessionService).isInsuranceOnly;
   readonly isWorker = inject(AuthSessionService).isWorker;
+  protected readonly navigationOpen = signal(false);
   protected readonly theme = inject(ThemePreferenceService);
   protected readonly themeOptions = [
     { value: 'system', label: 'System' },
     { value: 'light', label: 'Light' },
     { value: 'dark', label: 'Dark' }
   ] as const;
+
+  protected closeNavigation(navigation: HTMLElement): void {
+    if (!this.navigationOpen()) {
+      return;
+    }
+
+    if (navigation.matches(':focus-within')) {
+      this.navigationToggle().nativeElement.focus();
+    }
+    this.navigationOpen.set(false);
+  }
+
+  protected onNavigationMenuEscape(event: Event): void {
+    if (!this.navigationOpen()) {
+      return;
+    }
+
+    const toggle = this.navigationToggle().nativeElement;
+    if (toggle.getClientRects().length === 0) {
+      return;
+    }
+
+    // CDK handles Escape before it bubbles to document. The event path retains the removed panel.
+    const fromNavigationMenu = event.composedPath().some(
+      target => target instanceof HTMLElement && target.hasAttribute('data-dashboard-navigation-menu')
+    );
+    if (fromNavigationMenu) {
+      this.navigationOpen.set(false);
+      toggle.focus();
+    }
+  }
 
   protected moveThemeFocus(event: Event, menu: CdkMenu, nextIndex: number): void {
     event.preventDefault();

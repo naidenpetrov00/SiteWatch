@@ -72,6 +72,7 @@ Entities/
  Category.cs
  District.cs
  Invoice.cs
+ InvoiceLine.cs
  Issue.cs
  IssueAttachment.cs
  Municipality.cs
