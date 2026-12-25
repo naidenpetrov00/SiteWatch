@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
   signal,
   viewChild
@@ -22,6 +23,18 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { AuthSessionService } from '../../../core/auth/services/auth-session.service';
 import { ThemePreferenceService } from '../../../core/theme/theme-preference.service';
 import { IdentityAuthService } from '../../identity/services/identity-auth.service';
+
+interface DashboardNavigationLink {
+  path: string;
+  label: string;
+  exact?: boolean;
+  icon?: string;
+}
+
+interface DashboardNavigationGroup {
+  label: string;
+  links: readonly DashboardNavigationLink[];
+}
 
 @Component({
   selector: 'app-dashboard-shell',
@@ -53,7 +66,45 @@ export class DashboardShellComponent {
   });
   readonly insuranceOnly = inject(AuthSessionService).isInsuranceOnly;
   readonly isWorker = inject(AuthSessionService).isWorker;
-  protected readonly navigationOpen = signal(false);
+  protected readonly mobileNavigationOpen = signal(false);
+  protected readonly insuranceLink = { path: '/insurance', label: 'Insurance' };
+  protected readonly workPlansLink = { path: '/my-work-plans', label: 'My Work Plans' };
+  protected readonly invoiceNavigation: DashboardNavigationGroup = {
+    label: 'Invoice Management',
+    links: [
+      { path: '/invoices', label: 'Invoices', exact: true, icon: 'receipt_long' },
+      { path: '/scan-invoice', label: 'Scan Invoice', exact: true }
+    ]
+  };
+  protected readonly sitesNavigation: DashboardNavigationGroup = {
+    label: 'Sites Management',
+    links: [
+      { path: '/manage-sites', label: 'Manage Sites', exact: true },
+      { path: '/manage-issues', label: 'Manage Issues', exact: true },
+      this.insuranceLink
+    ]
+  };
+  protected readonly administrationNavigation: DashboardNavigationGroup = {
+    label: 'Administration',
+    links: [
+      { path: '/asset-tracking', label: 'Asset Tracking' },
+      { path: '/manage-users', label: 'Manage Users', exact: true },
+      { path: '/manage-persons', label: 'Manage Persons', exact: true },
+      { path: '/territorial-structure', label: 'Territorial Structure', exact: true },
+      { path: '/manage-products', label: 'Manage Products', exact: true },
+      { path: '/manage-retailers', label: 'Manage Retailers', exact: true },
+      { path: '/manage-activities', label: 'Manage Activities', exact: true },
+      { path: '/manage-cameras', label: 'Manage Cameras', exact: true }
+    ]
+  };
+  protected readonly mobileNavigationGroups = computed<readonly DashboardNavigationGroup[]>(() =>
+    this.insuranceOnly()
+      ? [{
+          label: '',
+          links: this.isWorker() ? [this.insuranceLink, this.workPlansLink] : [this.insuranceLink]
+        }]
+      : [this.invoiceNavigation, this.sitesNavigation, this.administrationNavigation]
+  );
   protected readonly theme = inject(ThemePreferenceService);
   protected readonly themeOptions = [
     { value: 'system', label: 'System' },
@@ -61,34 +112,32 @@ export class DashboardShellComponent {
     { value: 'dark', label: 'Dark' }
   ] as const;
 
-  protected closeNavigation(navigation: HTMLElement): void {
-    if (!this.navigationOpen()) {
-      return;
-    }
-
-    if (navigation.matches(':focus-within')) {
-      this.navigationToggle().nativeElement.focus();
-    }
-    this.navigationOpen.set(false);
+  protected openMobileNavigation(panel: HTMLDialogElement): void {
+    panel.showModal();
+    this.mobileNavigationOpen.set(true);
   }
 
-  protected onNavigationMenuEscape(event: Event): void {
-    if (!this.navigationOpen()) {
+  protected onMobileNavigationClosed(panel: HTMLDialogElement): void {
+    if (panel.open) {
       return;
     }
 
+    this.mobileNavigationOpen.set(false);
     const toggle = this.navigationToggle().nativeElement;
-    if (toggle.getClientRects().length === 0) {
-      return;
-    }
-
-    // CDK handles Escape before it bubbles to document. The event path retains the removed panel.
-    const fromNavigationMenu = event.composedPath().some(
-      target => target instanceof HTMLElement && target.hasAttribute('data-dashboard-navigation-menu')
-    );
-    if (fromNavigationMenu) {
-      this.navigationOpen.set(false);
+    if (toggle.getClientRects().length > 0) {
       toggle.focus();
+    }
+  }
+
+  protected closeMobileNavigationOnResize(panel: HTMLDialogElement): void {
+    if (panel.open && this.navigationToggle().nativeElement.getClientRects().length === 0) {
+      panel.close();
+    }
+  }
+
+  protected onMobileNavigationLink(event: MouseEvent, panel: HTMLDialogElement): void {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      panel.close();
     }
   }
 
