@@ -50,11 +50,8 @@ export const routes: Routes = [
       },
       {
         path: 'scan-invoice',
-        title: 'Scan Invoice',
-        loadComponent: () =>
-          import('./features/invoices/pages/scan-invoice.page').then(
-            (m) => m.ScanInvoicePage
-          )
+        pathMatch: 'full',
+        redirectTo: 'invoices'
       },
       {
         path: 'manage-sites',

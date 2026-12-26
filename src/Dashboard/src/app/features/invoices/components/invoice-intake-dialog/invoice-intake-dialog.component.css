@@ -1,0 +1,56 @@
+.intake-sources,
+.intake-photo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.intake-file,
+.intake-photos {
+  margin-block: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.intake-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.intake-photos {
+  padding-inline-start: 1.5rem;
+}
+
+.intake-photos li + li {
+  margin-block-start: 0.75rem;
+}
+
+.intake-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.intake-photo img {
+  width: 5rem;
+  height: 5rem;
+  object-fit: contain;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.25rem;
+}
+
+.intake-photo__details {
+  min-width: 0;
+}
+
+.intake-error {
+  color: var(--mat-sys-error);
+}
+
+@media (width > 48rem) and (pointer: fine) {
+  .camera-action {
+    display: none;
+  }
+}

@@ -36,8 +36,30 @@ public class Invoices : EndpointGroupBase
 
         drafts.MapPost("", CreateDraft)
             .DisableAntiforgery()
+            .WithMetadata(new InvoiceIntakeUploadMetadata())
             .WithName("CreateInvoiceDraft")
             .WithSummary("Create an invoice draft from one PDF")
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
+        drafts.MapPost("/photos", CreateDraftFromPhotos)
+            .DisableAntiforgery()
+            .WithMetadata(new InvoiceIntakeUploadMetadata())
+            .WithName("CreateInvoiceDraftFromPhotos")
+            .WithSummary("Create one invoice draft from an ordered set of photos")
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
+        drafts.MapPost("/photos/preview", PreviewPhoto)
+            .DisableAntiforgery()
+            .WithMetadata(new InvoiceIntakeUploadMetadata())
+            .WithName("PreviewInvoicePhoto")
+            .WithSummary("Preview an invoice photo as a JPEG")
+            .Produces(StatusCodes.Status200OK, contentType: "image/jpeg")
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
@@ -75,8 +97,9 @@ public class Invoices : EndpointGroupBase
             .Produces(StatusCodes.Status404NotFound);
         siteGroup.MapPost("/site/{siteId:guid}/file", CreateInvoiceFromFile)
             .DisableAntiforgery()
+            .WithMetadata(new InvoiceIntakeUploadMetadata())
             .WithName("CreateInvoiceFromFile")
-            .WithSummary("Create an incomplete invoice from an uploaded file")
+            .WithSummary("Create a site invoice draft from an uploaded PDF or photo")
             .Produces<CreateInvoiceFromFileResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound)
@@ -117,14 +140,82 @@ public class Invoices : EndpointGroupBase
 
         await using var stream = file.OpenReadStream();
         var uploadedFile = new UploadedInvoiceFile(stream, file.FileName, file.ContentType, file.Length);
-        var id = await mediator.Send(new CreateInvoiceDraftCommand(uploadedFile), cancellationToken);
+        var key = GetSubmissionKey(request, required: false);
+        var id = await mediator.Send(new CreateInvoiceDraftCommand(uploadedFile, key), cancellationToken);
         return TypedResults.Created($"/invoices/drafts/{id}", new CreateInvoiceDraftResponse(id));
     }
 
+    [RequestSizeLimit(InvoiceFileValidation.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InvoiceFileValidation.MaxRequestSize)]
+    private static async Task<Created<CreateInvoiceDraftResponse>> CreateDraftFromPhotos(
+        IMediator mediator, HttpRequest request, IFormFileCollection files, CancellationToken cancellationToken)
+    {
+        if (files.Count is < 1 or > InvoiceFileValidation.MaxPhotos || files.Any(file => file.Name != "photos"))
+        {
+            throw new ValidationException(
+                [new ValidationFailure("photos", "Supply between 1 and 20 files in the photos field.")]);
+        }
+
+        var key = GetSubmissionKey(request, required: true)!.Value;
+        var photos = new List<UploadedInvoiceFile>(files.Count);
+        try
+        {
+            foreach (var file in files)
+            {
+                photos.Add(new UploadedInvoiceFile(file.OpenReadStream(), file.FileName, file.ContentType, file.Length));
+            }
+
+            var id = await mediator.Send(new CreateInvoiceDraftFromPhotosCommand(photos, key), cancellationToken);
+            return TypedResults.Created($"/invoices/drafts/{id}", new CreateInvoiceDraftResponse(id));
+        }
+        finally
+        {
+            foreach (var photo in photos)
+            {
+                await photo.DisposeAsync();
+            }
+        }
+    }
+
+    [RequestSizeLimit(InvoiceFileValidation.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = InvoiceFileValidation.MaxRequestSize)]
+    private static async Task<FileContentHttpResult> PreviewPhoto(
+        IMediator mediator, HttpRequest request, HttpResponse response, [FromForm] IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        if (request.Form.Files.Count != 1)
+        {
+            throw new ValidationException([new ValidationFailure("file", "Supply exactly one photo.")]);
+        }
+
+        await using var photo = new UploadedInvoiceFile(file.OpenReadStream(), file.FileName, file.ContentType, file.Length);
+        var jpeg = await mediator.Send(new PreviewInvoicePhotoCommand(photo), cancellationToken);
+        SetSensitiveResponseHeaders(response);
+        return TypedResults.File(jpeg, "image/jpeg");
+    }
+
+    private static Guid? GetSubmissionKey(HttpRequest request, bool required)
+    {
+        if (!request.Headers.TryGetValue("Idempotency-Key", out var value) && !required)
+        {
+            return null;
+        }
+
+        if (value.Count != 1 || !Guid.TryParse(value[0], out var key) || key == Guid.Empty)
+        {
+            throw new ValidationException(
+                [new ValidationFailure("Idempotency-Key", "Supply a valid submission key.")]);
+        }
+
+        return key;
+    }
+
     private static async Task<Ok<PagedResult<InvoiceDraftSummary>>> ListDrafts(
-        IMediator mediator, CancellationToken cancellationToken, int pageIndex = 0, int pageSize = 50)
+        IMediator mediator, HttpResponse response, CancellationToken cancellationToken,
+        int pageIndex = 0, int pageSize = 50)
     {
         var result = await mediator.Send(new ListInvoiceDraftsQuery(pageIndex, pageSize), cancellationToken);
+        SetSensitiveResponseHeaders(response);
         return TypedResults.Ok(result);
     }
 
@@ -204,10 +295,16 @@ public class Invoices : EndpointGroupBase
     [RequestFormLimits(MultipartBodyLengthLimit = InvoiceFileValidation.MaxRequestSize)]
     private static async Task<Created<CreateInvoiceFromFileResponse>> CreateInvoiceFromFile(
         IMediator mediator,
+        HttpRequest request,
         Guid siteId,
         [FromForm] IFormFile file,
         CancellationToken cancellationToken)
     {
+        if (request.Form.Files.Count != 1)
+        {
+            throw new ValidationException([new ValidationFailure("file", "Supply exactly one invoice file.")]);
+        }
+
         await using var stream = file.OpenReadStream();
         var uploadedFile = new UploadedInvoiceFile(
             stream,
@@ -316,6 +413,8 @@ public class Invoices : EndpointGroupBase
     }
 
     public sealed record CreateInvoiceFromFileResponse(Guid Id);
+
+    internal sealed class InvoiceIntakeUploadMetadata;
 
     /// <summary>Identifies the newly created invoice draft.</summary>
     public sealed record CreateInvoiceDraftResponse(Guid Id);

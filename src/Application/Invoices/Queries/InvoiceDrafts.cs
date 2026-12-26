@@ -12,7 +12,11 @@ public sealed record InvoiceDraftSummary(Guid Id, int NumberId, DateTimeOffset C
 {
     internal const string PendingReviewStatus = "pendingReview";
     public string Status => PendingReviewStatus;
+    public InvoiceDraftSourceSite? SourceSite { get; init; }
 }
+
+/// <summary>Site from which a draft was submitted.</summary>
+public sealed record InvoiceDraftSourceSite(Guid Id, string Name);
 
 /// <summary>Party information as shown on the invoice.</summary>
 public sealed record InvoiceDraftParty(string? Name, string? Address, string? Eik, string? VatNumber);

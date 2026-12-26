@@ -41,7 +41,12 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
             .ThenBy(invoice => invoice.Id)
             .Skip((int)offset)
             .Take(request.PageSize)
-            .Select(invoice => new InvoiceDraftSummary(invoice.Id, invoice.NumberId, invoice.Created))
+            .Select(invoice => new InvoiceDraftSummary(invoice.Id, invoice.NumberId, invoice.Created)
+            {
+                SourceSite = invoice.SubmittedFromSite == null
+                    ? null
+                    : new InvoiceDraftSourceSite(invoice.SubmittedFromSite.Id, invoice.SubmittedFromSite.Name.Value)
+            })
             .ToListAsync(cancellationToken);
 
         return new PagedResult<InvoiceDraftSummary>(items, totalCount, totalCount);
@@ -139,7 +144,7 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
         return invoice.Id;
     }
 
-    public async Task CreateIncompleteAsync(
+    public async Task CreateSiteDraftAsync(
         Guid invoiceId,
         Guid siteId,
         string userId,
@@ -156,7 +161,7 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
             throw new NotFoundException(nameof(Site), siteId.ToString());
         }
 
-        dbContext.Invoices.Add(Invoice.CreateIncomplete(invoiceId, site));
+        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId, site));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 

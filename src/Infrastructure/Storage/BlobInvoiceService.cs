@@ -14,11 +14,49 @@ internal sealed class BlobInvoiceService(BlobServiceClient blobServiceClient)
     : IInvoiceBlobService
 {
     private const string FileNameMetadataKey = "filename";
+    private const string SubmissionFingerprintKey = "submissionfingerprint";
 
-    public async Task UploadAsync(
+    public async Task UploadAsync(Guid invoiceId, UploadedInvoiceFile file, CancellationToken cancellationToken = default)
+    {
+        await UploadAsync(invoiceId, file, null, cancellationToken);
+    }
+
+    public async Task<bool> TryUploadDraftSubmissionAsync(
+        Guid invoiceId, UploadedInvoiceFile file, string fingerprint, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await UploadAsync(invoiceId, file, fingerprint, cancellationToken);
+            return true;
+        }
+        catch (RequestFailedException exception) when (exception.Status == 412
+            || (exception.Status == 409 && exception.ErrorCode == "BlobAlreadyExists"))
+        {
+            return false;
+        }
+    }
+
+    public async Task<string?> GetDraftSubmissionFingerprintAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var properties = (await GetBlobClient(invoiceId).GetPropertiesAsync(
+                cancellationToken: cancellationToken)).Value;
+            return properties.Metadata.TryGetValue(SubmissionFingerprintKey, out var fingerprint)
+                ? fingerprint
+                : string.Empty;
+        }
+        catch (RequestFailedException exception) when (exception.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    private async Task UploadAsync(
         Guid invoiceId,
         UploadedInvoiceFile file,
-        CancellationToken cancellationToken = default)
+        string? submissionFingerprint,
+        CancellationToken cancellationToken)
     {
         var fileName = Path.GetFileName(Guard.Against.NullOrWhiteSpace(file.FileName));
         var contentType = string.IsNullOrWhiteSpace(file.ContentType)
@@ -26,6 +64,14 @@ internal sealed class BlobInvoiceService(BlobServiceClient blobServiceClient)
             : file.ContentType.Trim();
         var blobClient = GetBlobClient(invoiceId);
         var encodedFileName = Uri.EscapeDataString(fileName);
+        var metadata = new Dictionary<string, string>
+        {
+            [FileNameMetadataKey] = Convert.ToBase64String(Encoding.UTF8.GetBytes(fileName))
+        };
+        if (submissionFingerprint is not null)
+        {
+            metadata[SubmissionFingerprintKey] = submissionFingerprint;
+        }
 
         await blobClient.UploadAsync(
             file.Stream,
@@ -36,10 +82,8 @@ internal sealed class BlobInvoiceService(BlobServiceClient blobServiceClient)
                     ContentType = contentType,
                     ContentDisposition = $"inline; filename*=UTF-8''{encodedFileName}"
                 },
-                Metadata = new Dictionary<string, string>
-                {
-                    [FileNameMetadataKey] = Convert.ToBase64String(Encoding.UTF8.GetBytes(fileName))
-                }
+                Metadata = metadata,
+                Conditions = submissionFingerprint is null ? null : new BlobRequestConditions { IfNoneMatch = ETag.All }
             },
             cancellationToken);
     }

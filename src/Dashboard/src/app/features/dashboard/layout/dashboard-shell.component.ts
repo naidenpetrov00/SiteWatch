@@ -72,8 +72,7 @@ export class DashboardShellComponent {
   protected readonly invoiceNavigation: DashboardNavigationGroup = {
     label: 'Invoice Management',
     links: [
-      { path: '/invoices', label: 'Invoices', exact: true, icon: 'receipt_long' },
-      { path: '/scan-invoice', label: 'Scan Invoice', exact: true }
+      { path: '/invoices', label: 'Invoices', exact: true, icon: 'receipt_long' }
     ]
   };
   protected readonly sitesNavigation: DashboardNavigationGroup = {
@@ -155,10 +154,7 @@ export class DashboardShellComponent {
   }
 
   isInvoiceManagementActive(): boolean {
-    return (
-      this.router.isActive('/invoices', this.exactMatchOptions) ||
-      this.router.isActive('/scan-invoice', this.exactMatchOptions)
-    );
+    return this.router.isActive('/invoices', this.exactMatchOptions);
   }
 
   isSitesManagementActive(): boolean {

@@ -1,0 +1,69 @@
+<h2 mat-dialog-title>Add Invoice</h2>
+<mat-dialog-content>
+  <input #pdfPicker type="file" accept="application/pdf,.pdf" hidden (change)="choosePdf(pdfPicker)" />
+  <input #photoPicker type="file" accept="image/*,.heic,.heif" multiple hidden (change)="addPhotos(photoPicker)" />
+  <input #cameraPicker type="file" accept="image/*" capture="environment" hidden (change)="addPhotos(cameraPicker)" />
+
+  <div class="intake-sources">
+    <button mat-stroked-button type="button" [disabled]="pending() || photos().length > 0" (click)="pdfPicker.click()">
+      Choose PDF
+    </button>
+    <button mat-stroked-button type="button" [disabled]="pending() || pdf() !== null" (click)="photoPicker.click()">
+      Choose Photos
+    </button>
+    <button mat-stroked-button class="camera-action" type="button" [disabled]="pending() || pdf() !== null"
+      (click)="cameraPicker.click()">
+      Take Photo
+    </button>
+    <button mat-button type="button" [disabled]="pending()" [mat-dialog-close]="'manual'">
+      Enter Manually
+    </button>
+  </div>
+
+  @if (pdf(); as selectedPdf) {
+    <div class="intake-file">
+      <span>{{ selectedPdf.name }}</span>
+      <button mat-button type="button" [disabled]="pending()" (click)="removePdf()">Remove PDF</button>
+    </div>
+  }
+  @if (photos().length) {
+    <p>Photos appear in this order in the PDF.</p>
+    <ol class="intake-photos">
+      @for (photo of photos(); track photo.id; let index = $index; let first = $first; let last = $last) {
+        <li>
+          <div class="intake-photo">
+            @if (photo.previewUrl; as previewUrl) {
+              <img [src]="previewUrl" [alt]="'Preview of ' + photo.file.name" (error)="previewFailed(photo)" />
+            } @else if (photo.previewState === 'loading') {
+              <span role="status">Loading preview…</span>
+            } @else {
+              <span>Preview unavailable</span>
+              <button mat-button type="button" (click)="fetchPreview(photo)">Retry preview</button>
+            }
+            <div class="intake-photo__details">
+              <span>{{ photo.file.name }}</span>
+              <div class="intake-photo__actions">
+                <button mat-button type="button" [disabled]="first || pending()"
+                  [attr.aria-label]="'Move photo ' + (index + 1) + ' up'" (click)="movePhoto(index, -1)">Move up</button>
+                <button mat-button type="button" [disabled]="last || pending()"
+                  [attr.aria-label]="'Move photo ' + (index + 1) + ' down'" (click)="movePhoto(index, 1)">Move down</button>
+                <button mat-button type="button" [disabled]="pending()"
+                  [attr.aria-label]="'Remove photo ' + (index + 1)" (click)="removePhoto(photo)">Remove</button>
+              </div>
+            </div>
+          </div>
+        </li>
+      }
+    </ol>
+  }
+
+  @if (error()) {
+    <p class="intake-error" role="alert">{{ error() }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [disabled]="pending()" mat-dialog-close>Cancel</button>
+  <button mat-flat-button type="button" [disabled]="!hasSelection() || pending()" (click)="submit()">
+    {{ pending() ? 'Submitting…' : 'Submit for Review' }}
+  </button>
+</mat-dialog-actions>

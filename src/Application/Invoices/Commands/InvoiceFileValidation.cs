@@ -7,6 +7,7 @@ public static class InvoiceFileValidation
 {
     public const long MaxFileSize = 20L * 1024L * 1024L;
     public const long MaxRequestSize = MaxFileSize + 1024L * 1024L;
+    public const int MaxPhotos = 20;
 
     private static readonly IReadOnlySet<string> AllowedContentTypes =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)

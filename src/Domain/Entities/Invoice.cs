@@ -47,10 +47,12 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public IReadOnlyCollection<SitePayment> SitePayments => _sitePayments;
     public IReadOnlyCollection<InvoiceLine> Lines => _lines;
 
-    public static Invoice CreateDraft(Guid id) => new()
+    public static Invoice CreateDraft(Guid id, Site? submittedFromSite = null) => new()
     {
         Id = Guard.Against.Default(id),
         Created = DateTimeOffset.UtcNow,
+        SubmittedFromSiteId = submittedFromSite?.Id,
+        SubmittedFromSite = submittedFromSite,
         Status = InvoiceStatus.PendingReview
     };
 

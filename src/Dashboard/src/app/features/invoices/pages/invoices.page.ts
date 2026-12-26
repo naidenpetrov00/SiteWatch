@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatTabsModule } from '@angular/material/tabs';
 
 import { ActionButtonComponent } from '../../../shared/ui/action-button/action-button.component';
 import { DataTableComponent } from '../../../shared/data-table/data-table.component';
 import { DataTableColumn, DataTableState } from '../../../shared/data-table/data-table.types';
 import { AddInvoiceDialogComponent } from '../components/add-invoice-dialog/add-invoice-dialog.component';
 import { InvoiceDialogComponent } from '../components/invoice-dialog/invoice-dialog.component';
+import { InvoiceIntakeDialogComponent, InvoiceIntakeResult } from '../components/invoice-intake-dialog/invoice-intake-dialog.component';
+import { InvoiceReviewTableComponent } from '../components/invoice-review-table/invoice-review-table.component';
 import { DashboardInvoice } from '../models/dashboard-invoice.model';
 import { DashboardInvoicesService } from '../services/dashboard-invoices.service';
 import {
@@ -157,7 +160,7 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
 
 @Component({
   selector: 'app-invoices-page',
-  imports: [ActionButtonComponent, DataTableComponent, MatDialogModule],
+  imports: [ActionButtonComponent, DataTableComponent, MatDialogModule, MatTabsModule, InvoiceReviewTableComponent],
   templateUrl: './invoices.page.html',
   styleUrl: './invoices.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -173,6 +176,8 @@ export class InvoicesPage {
   readonly columns = INVOICE_COLUMNS;
   readonly pageSize = 50;
   readonly pageSizeOptions = [50, 100, 500, 1000] as const;
+  readonly selectedTab = signal(0);
+  readonly draftUploadRevision = signal(0);
   readonly isIncompleteInvoice = (invoice: DashboardInvoice): boolean =>
     invoice.isComplete !== true;
 
@@ -205,10 +210,20 @@ export class InvoicesPage {
   }
 
   openAddInvoiceDialog(): void {
-    this.dialog.open(AddInvoiceDialogComponent, {
-      autoFocus: false,
-      width: '72rem',
+    this.dialog.open<InvoiceIntakeDialogComponent, undefined, InvoiceIntakeResult>(InvoiceIntakeDialogComponent, {
+      width: '38rem',
       maxWidth: 'calc(100vw - 2rem)'
+    }).afterClosed().subscribe((result) => {
+      if (result === 'submitted') {
+        this.draftUploadRevision.update((revision) => revision + 1);
+        this.selectedTab.set(1);
+      } else if (result === 'manual') {
+        this.dialog.open(AddInvoiceDialogComponent, {
+          autoFocus: false,
+          width: '72rem',
+          maxWidth: 'calc(100vw - 2rem)'
+        });
+      }
     });
   }
 

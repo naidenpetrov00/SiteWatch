@@ -163,6 +163,7 @@ Invoices/
   CreateInvoiceDraft.cs
   CreateInvoiceFromFile.cs
   CreateInvoiceValidator.cs
+  InvoiceDraftWriter.cs
   InvoiceFileValidation.cs
   InvoiceSiteAllocationInput.cs
   UpdateInvoice.cs
@@ -325,6 +326,7 @@ SeedWork/
   IIdentityService.cs
   IImagesService.cs
   IInvoiceBlobService.cs
+  IInvoicePhotoRenderer.cs
   IInvoiceService.cs
   IIssueAttachmentService.cs
   IIssueService.cs

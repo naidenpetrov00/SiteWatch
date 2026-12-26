@@ -19,7 +19,7 @@ public interface IInvoiceService
 
     Task EnsureDraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken);
 
-    Task CreateIncompleteAsync(
+    Task CreateSiteDraftAsync(
         Guid invoiceId,
         Guid siteId,
         string userId,

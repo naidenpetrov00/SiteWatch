@@ -90,6 +90,7 @@ public static class DependencyInjection
         services.AddSingleton<IVideoFileInspector, FfprobeVideoFileInspector>();
         services.AddScoped<IVideosBlobService, BlobVideosService>();
         services.AddScoped<IInvoiceBlobService, BlobInvoiceService>();
+        services.AddScoped<IInvoicePhotoRenderer, InvoicePhotoRenderer>();
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<IInvoiceService, InvoiceService>();
         services.AddScoped<IIssueService, IssueService>();

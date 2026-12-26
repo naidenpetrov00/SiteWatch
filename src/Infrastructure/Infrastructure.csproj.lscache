@@ -185,7 +185,9 @@ Insurance/
  InsuranceDocumentCleanupWorker.cs
  InsuranceDocumentStorage.cs
  InsuranceStore.cs
-Invoices/Services/InvoiceService.cs
+Invoices/Services/
+ InvoicePhotoRenderer.cs
+ InvoiceService.cs
 Issues/
  Services/
   IssueAttachmentService.cs
