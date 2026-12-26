@@ -10,7 +10,7 @@ using Infrastructure.SeedWork.Extension;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.FilterRetailerPriceCollectionPollingFromConsole();
+builder.Services.FilterBackgroundWorkerCommandsFromConsole();
 
 Env.Load();
 
