@@ -8,6 +8,12 @@ public sealed class InvoiceLine : BaseEntity
     {
     }
 
+    internal InvoiceLine(Guid invoiceId, int position)
+    {
+        InvoiceId = invoiceId;
+        Position = position;
+    }
+
     public Guid InvoiceId { get; private set; }
     public int Position { get; private set; }
     public string? Code { get; private set; }
@@ -16,5 +22,18 @@ public sealed class InvoiceLine : BaseEntity
     public string? Unit { get; private set; }
     public decimal? UnitPrice { get; private set; }
     public decimal? Discount { get; private set; }
+    public string? DiscountKind { get; private set; }
     public decimal? Amount { get; private set; }
+
+    internal void ApplyExtraction(InvoiceDraftLineData data)
+    {
+        Code = data.Code;
+        Description = data.Description;
+        Quantity = data.Quantity;
+        Unit = data.Unit;
+        UnitPrice = data.UnitPrice;
+        Discount = data.Discount;
+        DiscountKind = data.DiscountKind;
+        Amount = data.Amount;
+    }
 }

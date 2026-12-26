@@ -27,6 +27,11 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasSentinel(InvoiceStatus.Complete)
             .IsRequired();
 
+        builder.Property(invoice => invoice.ExtractionStatus)
+            .HasDefaultValue(InvoiceExtractionStatus.NotRequested);
+        builder.Property(invoice => invoice.ExtractionAttempts).HasDefaultValue(0);
+        builder.HasIndex(invoice => new { invoice.Status, invoice.ExtractionStatus, invoice.ExtractionNextAttemptAt });
+
         builder.Property(invoice => invoice.TaxIdentifier)
             .HasColumnName("Eik")
             .HasMaxLength(13)

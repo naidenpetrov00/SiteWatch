@@ -16,6 +16,7 @@ public sealed class InvoiceLineConfiguration : IEntityTypeConfiguration<InvoiceL
         builder.Property(line => line.Quantity).HasPrecision(18, 4);
         builder.Property(line => line.UnitPrice).HasPrecision(18, 4);
         builder.Property(line => line.Discount).HasPrecision(18, 4);
+        builder.Property(line => line.DiscountKind).HasMaxLength(7);
         builder.Property(line => line.Amount).HasPrecision(18, 2);
     }
 }

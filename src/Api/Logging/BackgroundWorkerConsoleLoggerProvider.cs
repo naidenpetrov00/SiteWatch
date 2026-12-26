@@ -18,6 +18,7 @@ internal static class BackgroundWorkerConsoleLoggingExtensions
         "SiteWatch.RetailerPriceCollection.Polling.LeadershipRelease";
     private const string InsuranceCleanupPollTag =
         "SiteWatch.InsuranceDocumentCleanup.Polling.PendingBlobIds";
+    private const string InvoiceExtractionPollTag = "SiteWatch.InvoiceExtraction.Polling";
 
     public static IServiceCollection FilterBackgroundWorkerCommandsFromConsole(
         this IServiceCollection services)
@@ -79,6 +80,7 @@ internal static class BackgroundWorkerConsoleLoggingExtensions
                         || message.Contains(LeadershipRenewalTag, StringComparison.Ordinal)
                         || message.Contains(LeadershipReleaseTag, StringComparison.Ordinal)
                         || message.Contains(InsuranceCleanupPollTag, StringComparison.Ordinal)
+                        || message.Contains(InvoiceExtractionPollTag, StringComparison.Ordinal)
                         || IsRetailerLeaseUpdate(message))
                     {
                         return;

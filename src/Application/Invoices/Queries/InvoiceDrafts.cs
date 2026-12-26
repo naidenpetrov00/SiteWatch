@@ -2,6 +2,7 @@ using Application.SeedWork.Interfaces;
 using Application.SeedWork.Models;
 using Application.SeedWork.Models.Internal;
 using Application.SeedWork.Security;
+using Domain.SeedWork.Enums;
 using FluentValidation;
 using MediatR;
 
@@ -24,7 +25,10 @@ public sealed record InvoiceDraftParty(string? Name, string? Address, string? Ei
 /// <summary>A product line as shown on the invoice.</summary>
 public sealed record InvoiceDraftLine(
     int Position, string? Code, string? Description, decimal? Quantity, string? Unit,
-    decimal? UnitPrice, decimal? Discount, decimal? Amount);
+    decimal? UnitPrice, decimal? Discount, decimal? Amount)
+{
+    public string? DiscountKind { get; init; }
+}
 
 /// <summary>Structured fields and the original PDF of an invoice awaiting review.</summary>
 public sealed record InvoiceDraftDetails(
@@ -47,6 +51,7 @@ public sealed record InvoiceDraftDetails(
     IReadOnlyList<InvoiceDraftLine> Lines)
 {
     public string Status => InvoiceDraftSummary.PendingReviewStatus;
+    public InvoiceExtractionStatus ExtractionStatus { get; init; }
     public string? FileName { get; init; }
     public string? FileUrl { get; init; }
 }

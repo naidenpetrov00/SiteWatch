@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using Application.Insurance;
+using Application.Invoices.Commands;
 using Application.WorkPlans;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Security;
@@ -11,6 +12,7 @@ using Infrastructure.ActivityCatalog;
 using Infrastructure.Data;
 using Infrastructure.Data.SeedData;
 using Infrastructure.Email;
+using Infrastructure.Invoices.Extraction;
 using Infrastructure.Invoices.Services;
 using Infrastructure.Issues.Services;
 using Infrastructure.Issues.Storage;
@@ -93,6 +95,9 @@ public static class DependencyInjection
         services.AddScoped<IInvoicePhotoRenderer, InvoicePhotoRenderer>();
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<IInvoiceService, InvoiceService>();
+        services.AddScoped<InvoiceExtractionStore>();
+        services.AddScoped<IInvoiceDraftExtractionRetry>(provider =>
+            provider.GetRequiredService<InvoiceExtractionStore>());
         services.AddScoped<IIssueService, IssueService>();
         services.AddScoped<IssueAttachmentBlobStorage>();
         services.AddScoped<IIssueAttachmentService, IssueAttachmentService>();

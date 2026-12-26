@@ -10,17 +10,19 @@ using AutoMapper.QueryableExtensions;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
 using Infrastructure.Data;
+using Infrastructure.Invoices.Extraction;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Invoices.Services;
 
-public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mapper) : IInvoiceService
+public sealed class InvoiceService(
+    ApplicationDbContext dbContext, IMapper mapper, InvoiceExtractionOptions extractionOptions) : IInvoiceService
 {
     public async Task CreateDraftAsync(Guid invoiceId, CancellationToken cancellationToken)
     {
-        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId));
+        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId, requestExtraction: extractionOptions.Enabled));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -77,8 +79,14 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
                     .OrderBy(line => line.Position)
                     .Select(line => new InvoiceDraftLine(
                         line.Position, line.Code, line.Description, line.Quantity, line.Unit,
-                        line.UnitPrice, line.Discount, line.Amount))
-                    .ToList()))
+                        line.UnitPrice, line.Discount, line.Amount)
+                    {
+                        DiscountKind = line.DiscountKind
+                    })
+                    .ToList())
+            {
+                ExtractionStatus = invoice.ExtractionStatus
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
         return draft ?? throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
@@ -161,7 +169,7 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
             throw new NotFoundException(nameof(Site), siteId.ToString());
         }
 
-        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId, site));
+        dbContext.Invoices.Add(Invoice.CreateDraft(invoiceId, site, extractionOptions.Enabled));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -329,7 +337,8 @@ public sealed class InvoiceService(ApplicationDbContext dbContext, IMapper mappe
                 PaymentTerm = invoice.PaymentTerm,
                 TotalValueExcludingVat = invoice.TotalValueExcludingVat,
                 VatRate = invoice.VatRate
-                    ?? (invoice.TotalValueExcludingVat.HasValue
+                    ?? (invoice.Status != InvoiceStatus.PendingReview
+                        && invoice.TotalValueExcludingVat.HasValue
                         && invoice.TotalValueExcludingVat.Value > 0m
                         && invoice.Vat.HasValue
                             ? invoice.Vat.Value * 100m / invoice.TotalValueExcludingVat.Value

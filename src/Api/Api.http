@@ -3,6 +3,7 @@
 @CameraId = 00000000-0000-0000-0000-000000000000
 @AssetId = 00000000-0000-0000-0000-000000000000
 @SiteId = 00000000-0000-0000-0000-000000000000
+@InvoiceDraftId = 00000000-0000-0000-0000-000000000000
 @ConcurrencyToken = replace-with-base64-rowversion
 
 GET {{Api_HostAddress}}/weatherforecast/
@@ -124,3 +125,12 @@ Content-Type: application/json
 GET {{Api_HostAddress}}/dashboard/users/search?searchTerm=example&roles=Administrator&roles=Worker
 Authorization: Bearer {{AccessToken}}
 Accept: application/json
+
+### Read an invoice draft and its extraction status
+GET {{Api_HostAddress}}/invoices/drafts/{{InvoiceDraftId}}
+Authorization: Bearer {{AccessToken}}
+Accept: application/json
+
+### Retry extraction for a failed invoice draft
+POST {{Api_HostAddress}}/invoices/drafts/{{InvoiceDraftId}}/extraction/retry
+Authorization: Bearer {{AccessToken}}

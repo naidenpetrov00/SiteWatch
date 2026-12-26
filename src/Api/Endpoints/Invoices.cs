@@ -76,6 +76,14 @@ public class Invoices : EndpointGroupBase
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
+        drafts.MapPost("/{invoiceId:guid}/extraction/retry", RetryDraftExtraction)
+            .WithName("RetryInvoiceDraftExtraction")
+            .WithSummary("Queue another extraction attempt for a failed invoice draft")
+            .Produces(StatusCodes.Status202Accepted)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         drafts.MapGet("/{invoiceId:guid}/file", DownloadDraftFile)
             .WithName("DownloadInvoiceDraftFile")
             .WithSummary("Open the original invoice draft PDF")
@@ -220,10 +228,24 @@ public class Invoices : EndpointGroupBase
     }
 
     private static async Task<Ok<InvoiceDraftDetails>> GetDraft(
-        IMediator mediator, Guid invoiceId, CancellationToken cancellationToken)
+        IMediator mediator, HttpResponse response, Guid invoiceId, CancellationToken cancellationToken)
     {
         var draft = await mediator.Send(new GetInvoiceDraftQuery(invoiceId), cancellationToken);
+        SetSensitiveResponseHeaders(response);
         return TypedResults.Ok(draft with { FileUrl = $"/invoices/drafts/{invoiceId}/file" });
+    }
+
+    private static async Task<Results<Accepted, NotFound, ProblemHttpResult>> RetryDraftExtraction(
+        IMediator mediator, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new RetryInvoiceDraftExtractionCommand(invoiceId), cancellationToken);
+        return result switch
+        {
+            InvoiceDraftExtractionRetryResult.Accepted => TypedResults.Accepted($"/invoices/drafts/{invoiceId}"),
+            InvoiceDraftExtractionRetryResult.NotFound => TypedResults.NotFound(),
+            _ => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
+                title: "Extraction retry is unavailable for this invoice draft.")
+        };
     }
 
     private static async Task<FileStreamHttpResult> DownloadDraftFile(

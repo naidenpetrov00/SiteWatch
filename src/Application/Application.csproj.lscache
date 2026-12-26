@@ -166,9 +166,11 @@ Invoices/
   InvoiceDraftWriter.cs
   InvoiceFileValidation.cs
   InvoiceSiteAllocationInput.cs
+  RetryInvoiceDraftExtraction.cs
   UpdateInvoice.cs
   UpdateInvoiceSiteAllocations.cs
   UploadInvoiceFile.cs
+ Extraction/ExtractedInvoice.cs
  Queries/
   DashboardInvoiceDto.cs
   DashboardInvoices.cs
