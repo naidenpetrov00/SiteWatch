@@ -212,7 +212,8 @@ export class InvoicesPage {
   openAddInvoiceDialog(): void {
     this.dialog.open<InvoiceIntakeDialogComponent, undefined, InvoiceIntakeResult>(InvoiceIntakeDialogComponent, {
       width: '38rem',
-      maxWidth: 'calc(100vw - 2rem)'
+      maxWidth: 'calc(100vw - 2rem)',
+      maxHeight: 'calc(100dvh - 2rem)'
     }).afterClosed().subscribe((result) => {
       if (result === 'submitted') {
         this.draftUploadRevision.update((revision) => revision + 1);

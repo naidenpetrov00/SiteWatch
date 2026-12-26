@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
 
 import { InvoiceDraftsService, invoiceDraftUploadError } from '../../services/invoice-drafts.service';
 
@@ -28,7 +29,7 @@ export type InvoiceIntakeResult = 'manual' | 'submitted';
 
 @Component({
   selector: 'app-invoice-intake-dialog',
-  imports: [MatButtonModule, MatDialogModule],
+  imports: [MatButtonModule, MatDialogModule, MatIconModule],
   templateUrl: './invoice-intake-dialog.component.html',
   styleUrl: './invoice-intake-dialog.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

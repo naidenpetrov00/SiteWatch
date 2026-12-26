@@ -85,13 +85,13 @@
     </div>
   }
 
-  <p id="data-table-scroll-hint" class="data-table__scroll-hint">
+  <p [id]="scrollHintId" class="data-table__scroll-hint">
     Scroll horizontally to view additional columns.
   </p>
   <div
     class="data-table__table-shell"
     tabindex="0"
-    aria-describedby="data-table-scroll-hint"
+    [attr.aria-describedby]="scrollHintId"
   >
     <table
       mat-table

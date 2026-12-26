@@ -55,6 +55,9 @@ import { ActionButtonComponent } from '../ui/action-button/action-button.compone
 })
 export class DataTableComponent<T extends object> {
   private static readonly rowActionsColumnKey = '__rowActions';
+  private static nextScrollHintId = 0;
+
+  protected readonly scrollHintId = `data-table-scroll-hint-${DataTableComponent.nextScrollHintId++}`;
 
   readonly columns = input.required<readonly DataTableColumn<T>[]>();
   readonly rows = input.required<readonly T[]>();
