@@ -18,7 +18,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Infrastructure.Invoices.Services;
 
 public sealed class InvoiceService(
-    ApplicationDbContext dbContext, IMapper mapper, InvoiceExtractionOptions extractionOptions) : IInvoiceService
+    ApplicationDbContext dbContext, IMapper mapper, InvoiceExtractionOptions extractionOptions)
+    : IInvoiceService, IInvoiceDraftApprovalService
 {
     public async Task CreateDraftAsync(Guid invoiceId, CancellationToken cancellationToken)
     {
@@ -38,13 +39,16 @@ public sealed class InvoiceService(
         }
 
         var items = await drafts
-            .OrderByDescending(invoice => invoice.Created)
+            .OrderBy(invoice => invoice.ExtractionStatus == InvoiceExtractionStatus.Pending
+                || invoice.ExtractionStatus == InvoiceExtractionStatus.Processing)
+            .ThenByDescending(invoice => invoice.Created)
             .ThenByDescending(invoice => invoice.NumberId)
             .ThenBy(invoice => invoice.Id)
             .Skip((int)offset)
             .Take(request.PageSize)
             .Select(invoice => new InvoiceDraftSummary(invoice.Id, invoice.NumberId, invoice.Created)
             {
+                ExtractionStatus = invoice.ExtractionStatus,
                 SourceSite = invoice.SubmittedFromSite == null
                     ? null
                     : new InvoiceDraftSourceSite(invoice.SubmittedFromSite.Id, invoice.SubmittedFromSite.Name.Value)
@@ -85,7 +89,10 @@ public sealed class InvoiceService(
                     })
                     .ToList())
             {
-                ExtractionStatus = invoice.ExtractionStatus
+                ExtractionStatus = invoice.ExtractionStatus,
+                SourceSite = invoice.SubmittedFromSite == null
+                    ? null
+                    : new InvoiceDraftSourceSite(invoice.SubmittedFromSite.Id, invoice.SubmittedFromSite.Name.Value)
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -93,11 +100,13 @@ public sealed class InvoiceService(
     }
 
     public Task<bool> DraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken) =>
-        ReviewDrafts().AnyAsync(invoice => invoice.Id == invoiceId, cancellationToken);
+        dbContext.Invoices.AsNoTracking().AnyAsync(invoice => invoice.Id == invoiceId
+            && (invoice.Status == InvoiceStatus.PendingReview
+                || (invoice.Status == InvoiceStatus.Complete && invoice.SupplierName != null)), cancellationToken);
 
     public async Task EnsureDraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken)
     {
-        if (!await DraftExistsAsync(invoiceId, cancellationToken))
+        if (!await ReviewDrafts().AnyAsync(invoice => invoice.Id == invoiceId, cancellationToken))
         {
             throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
         }
@@ -106,6 +115,46 @@ public sealed class InvoiceService(
     private IQueryable<Invoice> ReviewDrafts() => dbContext.Invoices
         .AsNoTracking()
         .Where(invoice => invoice.Status == InvoiceStatus.PendingReview);
+
+    public async Task<InvoiceDraftApprovalResult> ApproveAsync(
+        ApproveInvoiceDraftCommand command, CancellationToken cancellationToken)
+    {
+        var request = command.Request;
+        var data = request.ToDraftData();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        // Acquire the same invoice-row write lock as extraction before reading or writing any lines.
+        var reserved = await ReviewDrafts().Where(invoice => invoice.Id == command.InvoiceId)
+            .ExecuteUpdateAsync(updates => updates
+                .SetProperty(invoice => invoice.ExtractionLeaseId, (Guid?)null), cancellationToken);
+
+        var invoice = await dbContext.Invoices.Include(item => item.Lines)
+            .SingleOrDefaultAsync(item => item.Id == command.InvoiceId, cancellationToken);
+        if (invoice is null)
+        {
+            return InvoiceDraftApprovalResult.NotFound;
+        }
+
+        if (reserved == 0)
+        {
+            return invoice.MatchesApproval(data, request.SupplierId, request.PaymentDate, request.PaymentTime)
+                ? InvoiceDraftApprovalResult.Approved
+                : InvoiceDraftApprovalResult.Conflict;
+        }
+
+        var net = data.TotalValueExcludingVat!.Value;
+        var vat = data.Vat!.Value;
+        var total = data.TotalValueIncludingVat!.Value;
+        EnsureAmountsConfirmed(net, data.VatRate, vat, total, request.ConfirmAmountMismatch);
+
+        var supplier = await GetSupplierDetailsAsync(
+            request.SupplierId, cancellationToken, data.Supplier.Eik, data.Supplier.Address);
+        invoice.ApproveDraft(data, supplier.Supplier, supplier.Email, supplier.PhoneNumber, supplier.ContactPerson,
+            request.PaymentDate, request.PaymentTime);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return InvoiceDraftApprovalResult.Approved;
+    }
 
     public async Task<Guid> CreateAsync(CreateInvoiceCommand request, CancellationToken cancellationToken)
     {
@@ -187,21 +236,17 @@ public sealed class InvoiceService(
             throw new NotFoundException(nameof(Invoice), request.InvoiceId.ToString());
         }
 
-        var supplierDetails = await GetSupplierDetailsAsync(
-            request.SupplierId,
-            cancellationToken);
+        var (net, vatRate, vatAmount, totalValueIncludingVat) = ResolveUpdateAmounts(invoice, request);
+        var supplierDetails = await GetSupplierDetailsForUpdateAsync(invoice, request.SupplierId, cancellationToken);
         var date = ParseDateTimeOffset(request.Date, nameof(request.Date));
         var paymentTerm = ParseDateTimeOffset(request.PaymentTerm, nameof(request.PaymentTerm));
         var paymentDate = ParseOptionalDateTimeOffset(request.PaymentDate, nameof(request.PaymentDate));
         var paymentTime = ParseOptionalDateTimeOffset(request.PaymentTime, nameof(request.PaymentTime));
-        var vatAmount = Math.Round(
-            request.TotalValue * request.VatRate / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
-        var totalValueIncludingVat = Math.Round(
-            request.TotalValue + vatAmount,
-            2,
-            MidpointRounding.AwayFromZero);
+        if (request.SiteAllocations.Sum(allocation => allocation.Amount) > totalValueIncludingVat)
+        {
+            throw CreateValidationException(nameof(request.SiteAllocations),
+                "The allocated total cannot exceed the invoice total including VAT.");
+        }
 
         invoice.CompleteOrUpdate(
             supplierDetails.Supplier.Id,
@@ -214,8 +259,8 @@ public sealed class InvoiceService(
             supplierDetails.PhoneNumber,
             supplierDetails.ContactPerson,
             paymentTerm,
-            request.TotalValue,
-            request.VatRate,
+            net,
+            vatRate,
             vatAmount,
             totalValueIncludingVat,
             request.PaymentMethod,
@@ -229,6 +274,59 @@ public sealed class InvoiceService(
         dbContext.SitePayments.RemoveRange(invoice.SitePayments);
         invoice.ReplaceSitePayments(sitePayments);
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private static (decimal Net, decimal? VatRate, decimal Vat, decimal Total) ResolveUpdateAmounts(
+        Invoice invoice, UpdateInvoiceCommand request)
+    {
+        if (invoice.HasReviewedDocument)
+        {
+            var stored = (invoice.TotalValueExcludingVat!.Value, invoice.VatRate,
+                invoice.Vat!.Value, invoice.TotalValueIncludingVat!.Value);
+            if (request.ReviewedAmounts is { } reviewed)
+            {
+                var (net, rate, vat, total) = (reviewed.TotalValueExcludingVat!.Value, reviewed.VatRate,
+                    reviewed.Vat!.Value, reviewed.TotalValueIncludingVat!.Value);
+                if ((net, rate, vat, total) != stored)
+                {
+                    EnsureAmountsConfirmed(net, rate, vat, total, reviewed.ConfirmAmountMismatch);
+                }
+
+                return (net, rate, vat, total);
+            }
+
+            if (request.TotalValue != invoice.TotalValueExcludingVat || request.VatRate != (invoice.VatRate ?? 0m))
+            {
+                throw CreateValidationException(nameof(request.ReviewedAmounts), "Enter the amounts from the reviewed document.");
+            }
+
+            return stored;
+        }
+
+        if (request.ReviewedAmounts is not null)
+        {
+            throw CreateValidationException(nameof(request.ReviewedAmounts), "Document amounts require a reviewed invoice.");
+        }
+
+        if (request.TotalValue <= 0m)
+        {
+            throw CreateValidationException(nameof(request.TotalValue), "Total value must be greater than zero.");
+        }
+
+        var calculatedVat = Math.Round(request.TotalValue * request.VatRate / 100m, 2, MidpointRounding.AwayFromZero);
+        var calculatedTotal = Math.Round(request.TotalValue + calculatedVat, 2, MidpointRounding.AwayFromZero);
+        return (request.TotalValue, request.VatRate, calculatedVat, calculatedTotal);
+    }
+
+    private static void EnsureAmountsConfirmed(decimal net, decimal? rate, decimal vat, decimal total, bool confirmed)
+    {
+        var vatDiffers = rate is { } singleRate
+            && Math.Round(net * singleRate / 100m, 2, MidpointRounding.AwayFromZero) != vat;
+        if (!confirmed && (net + vat != total || vatDiffers))
+        {
+            throw CreateValidationException(nameof(ReviewedInvoiceAmountsInput.ConfirmAmountMismatch),
+                "Confirm the amounts from the document when they differ from the calculated amounts.");
+        }
     }
 
     public async Task UpdateSiteAllocationsAsync(
@@ -324,7 +422,7 @@ public sealed class InvoiceService(
                 NumberId = invoice.NumberId,
                 IsComplete = invoice.IsComplete,
                 SupplierId = invoice.SupplierId,
-                SupplierDisplayLabel = invoice.Supplier?.DisplayName,
+                SupplierDisplayLabel = invoice.HasReviewedDocument ? invoice.SupplierName : invoice.Supplier?.DisplayName,
                 SubmittedFromSiteName = invoice.SubmittedFromSite?.Name.Value,
                 InvoiceNumber = invoice.InvoiceNumber,
                 Date = invoice.Date,
@@ -337,7 +435,7 @@ public sealed class InvoiceService(
                 PaymentTerm = invoice.PaymentTerm,
                 TotalValueExcludingVat = invoice.TotalValueExcludingVat,
                 VatRate = invoice.VatRate
-                    ?? (invoice.Status != InvoiceStatus.PendingReview
+                    ?? (invoice.Status != InvoiceStatus.PendingReview && !invoice.HasReviewedDocument
                         && invoice.TotalValueExcludingVat.HasValue
                         && invoice.TotalValueExcludingVat.Value > 0m
                         && invoice.Vat.HasValue
@@ -409,9 +507,25 @@ public sealed class InvoiceService(
         }
     }
 
+    private async Task<SupplierInvoiceDetails> GetSupplierDetailsForUpdateAsync(
+        Invoice invoice, Guid supplierId, CancellationToken cancellationToken)
+    {
+        if (!invoice.HasReviewedDocument)
+        {
+            return await GetSupplierDetailsAsync(supplierId, cancellationToken);
+        }
+
+        var supplier = await dbContext.Persons.SingleOrDefaultAsync(person => person.Id == supplierId, cancellationToken)
+            ?? throw CreateValidationException(nameof(supplierId), "Supplier must exist.");
+        return new SupplierInvoiceDetails(supplier, invoice.TaxIdentifier!, invoice.Address!,
+            invoice.Email, invoice.PhoneNumber, invoice.ContactPerson!);
+    }
+
     private async Task<SupplierInvoiceDetails> GetSupplierDetailsAsync(
         Guid supplierId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? invoiceTaxIdentifier = null,
+        string? invoiceAddress = null)
     {
         var supplier = await dbContext.Persons
             .Include(person => person.Addresses)
@@ -430,7 +544,7 @@ public sealed class InvoiceService(
             throw CreateValidationException(nameof(supplierId), "Supplier must exist.");
         }
 
-        var taxIdentifier = supplier.Type == PersonType.Company ? supplier.Eik : supplier.Egn;
+        var taxIdentifier = invoiceTaxIdentifier ?? (supplier.Type == PersonType.Company ? supplier.Eik : supplier.Egn);
         if (string.IsNullOrWhiteSpace(taxIdentifier))
         {
             var message = supplier.Type == PersonType.Company
@@ -448,7 +562,7 @@ public sealed class InvoiceService(
         return new SupplierInvoiceDetails(
             supplier,
             taxIdentifier,
-            GetRequiredAddress(supplier),
+            invoiceAddress ?? GetRequiredAddress(supplier),
             GetOptionalContactValue(supplier, ContactType.Email),
             GetOptionalContactValue(supplier, ContactType.Phone),
             contactPerson);

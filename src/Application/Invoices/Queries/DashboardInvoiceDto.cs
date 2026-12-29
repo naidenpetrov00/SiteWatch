@@ -1,3 +1,4 @@
+using System.Globalization;
 using AutoMapper;
 using Domain.Entities;
 using Domain.SeedWork.Enums;
@@ -9,8 +10,13 @@ public sealed record DashboardInvoiceDto
     public Guid Id { get; init; }
     public int NumberId { get; init; }
     public bool IsComplete { get; init; }
+    public bool HasReviewedDocument { get; init; }
     public Guid? SupplierId { get; init; }
-    public string? SupplierDisplayLabel { get; init; }
+    public string? RegisteredSupplierDisplayLabel { get; init; }
+    public string? SupplierName { get; init; }
+    public string? SupplierDisplayLabel => SupplierName ?? RegisteredSupplierDisplayLabel;
+    public string? SupplierVatNumber { get; init; }
+    public string? Iban { get; init; }
     public string? SubmittedFromSiteName { get; init; }
     public string? InvoiceNumber { get; init; }
     public DateTimeOffset? Date { get; init; }
@@ -29,6 +35,11 @@ public sealed record DashboardInvoiceDto
     public DateTimeOffset? PaymentTime { get; init; }
     public string? PaymentMethod { get; init; }
     public IReadOnlyList<DashboardInvoiceSiteAllocationDto> SiteAllocations { get; init; } = [];
+    public InvoiceDraftAmounts? ReviewedAmounts => HasReviewedDocument
+        ? new InvoiceDraftAmounts(TotalValueExcludingVat?.ToString(CultureInfo.InvariantCulture),
+            VatRate?.ToString(CultureInfo.InvariantCulture), Vat?.ToString(CultureInfo.InvariantCulture),
+            TotalValueIncludingVat?.ToString(CultureInfo.InvariantCulture))
+        : null;
 
     public sealed class Mapping : Profile
     {
@@ -39,10 +50,14 @@ public sealed record DashboardInvoiceDto
                     destination => destination.IsComplete,
                     options => options.MapFrom(source => source.Status == InvoiceStatus.Complete))
                 .ForMember(
+                    destination => destination.HasReviewedDocument,
+                    options => options.MapFrom(source => source.Status == InvoiceStatus.Complete && source.SupplierName != null))
+                .ForMember(
                     destination => destination.VatRate,
                     options => options.MapFrom(source =>
                         source.VatRate
-                        ?? (source.TotalValueExcludingVat.HasValue
+                        ?? (source.SupplierName == null
+                            && source.TotalValueExcludingVat.HasValue
                             && source.TotalValueExcludingVat.Value > 0m
                             && source.Vat.HasValue
                                 ? source.Vat.Value * 100m / source.TotalValueExcludingVat.Value
@@ -51,7 +66,7 @@ public sealed record DashboardInvoiceDto
                     destination => destination.SiteAllocations,
                     options => options.MapFrom(source => source.SitePayments))
                 .ForMember(
-                    d => d.SupplierDisplayLabel,
+                    d => d.RegisteredSupplierDisplayLabel,
                     o =>
                         o.MapFrom(s => s.Supplier == null
                             ? null

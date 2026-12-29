@@ -1,15 +1,12 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { QueryClient } from '@tanstack/angular-query-experimental';
 
 import { buildApiUrl } from '../../../core/api/api-url';
+import { ApproveInvoiceDraftRequest, InvoiceDraftDetails, InvoiceDraftSummary } from '../models/invoice-draft.model';
 
-export interface InvoiceDraftSummary {
-  id: string;
-  numberId: number;
-  created: string;
-  sourceSite: { id: string; name: string } | null;
-}
+export type { InvoiceDraftSummary } from '../models/invoice-draft.model';
 
 interface InvoiceDraftPage {
   items: InvoiceDraftSummary[];
@@ -22,10 +19,32 @@ type InvoiceDocument = { pdf: File } | { photos: readonly File[] };
 @Injectable({ providedIn: 'root' })
 export class InvoiceDraftsService {
   private readonly http = inject(HttpClient);
+  private readonly queryClient = inject(QueryClient);
 
   list(pageIndex: number, pageSize: number): Promise<InvoiceDraftPage> {
     const params = new HttpParams().set('pageIndex', pageIndex).set('pageSize', pageSize);
     return firstValueFrom(this.http.get<InvoiceDraftPage>(buildApiUrl('/invoices/drafts'), { params }));
+  }
+
+  get(invoiceId: string): Promise<InvoiceDraftDetails> {
+    return firstValueFrom(this.http.get<InvoiceDraftDetails>(buildApiUrl(`/invoices/drafts/${encodeURIComponent(invoiceId)}`)));
+  }
+
+  loadPdf(invoiceId: string) {
+    return this.http.get(buildApiUrl(`/invoices/drafts/${encodeURIComponent(invoiceId)}/file`), { responseType: 'arraybuffer' });
+  }
+
+  approve(invoiceId: string, request: ApproveInvoiceDraftRequest): Promise<{ id: string }> {
+    return firstValueFrom(this.http.patch<{ id: string }>(
+      buildApiUrl(`/invoices/drafts/${encodeURIComponent(invoiceId)}/approve`), request
+    ));
+  }
+
+  async refreshLists(): Promise<void> {
+    await Promise.all([
+      this.queryClient.invalidateQueries({ queryKey: ['invoices', 'drafts'] }),
+      this.queryClient.invalidateQueries({ queryKey: ['invoices', 'dashboard'] })
+    ]);
   }
 
   submit(document: InvoiceDocument, key: string): Promise<{ id: string }> {

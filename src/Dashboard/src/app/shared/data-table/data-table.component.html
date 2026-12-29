@@ -155,6 +155,10 @@
               >
                 {{ renderCell(row, column) }}
               </a>
+            } @else if (column.cellType === 'status') {
+              <span class="data-table__status data-table__status--{{ column.statusTone?.(row) ?? 'neutral' }}">
+                {{ renderCell(row, column) }}
+              </span>
             } @else {
               {{ renderCell(row, column) }}
             }

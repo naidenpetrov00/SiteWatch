@@ -1,4 +1,5 @@
 import { InvoiceSiteAllocationRequest } from './invoice-site-allocation.model';
+import { InvoiceDraftAmounts } from './invoice-draft.model';
 
 export interface CreateDashboardInvoiceRequest {
   supplierId: string;
@@ -15,4 +16,5 @@ export interface CreateDashboardInvoiceRequest {
 
 export interface UpdateDashboardInvoiceRequest extends CreateDashboardInvoiceRequest {
   invoiceId: string;
+  reviewedAmounts?: InvoiceDraftAmounts<string> & { confirmAmountMismatch: boolean };
 }

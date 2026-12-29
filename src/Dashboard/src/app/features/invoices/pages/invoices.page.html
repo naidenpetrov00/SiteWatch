@@ -20,7 +20,14 @@
   <mat-tab-group [selectedIndex]="selectedTab()" (selectedIndexChange)="selectedTab.set($event)"
     [preserveContent]="true" aria-label="Invoice lists">
     <mat-tab label="Invoices">
+      @if (focusedInvoice()) {
+        <div class="invoices-page__approval">
+          <p role="status">{{ justApproved() ? 'Invoice approved.' : 'Showing the selected invoice.' }}</p>
+          <button mat-button type="button" (click)="showAllInvoices()">Show all invoices</button>
+        </div>
+      }
       <app-data-table
+        #invoiceTable
         tableEyebrow="Invoices"
         tableLabel="Manage Invoices"
         emptyMessage="No invoices available yet."

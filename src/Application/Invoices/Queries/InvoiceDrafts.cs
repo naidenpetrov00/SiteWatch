@@ -1,3 +1,4 @@
+using System.Globalization;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Models;
 using Application.SeedWork.Models.Internal;
@@ -13,6 +14,7 @@ public sealed record InvoiceDraftSummary(Guid Id, int NumberId, DateTimeOffset C
 {
     internal const string PendingReviewStatus = "pendingReview";
     public string Status => PendingReviewStatus;
+    public InvoiceExtractionStatus ExtractionStatus { get; init; }
     public InvoiceDraftSourceSite? SourceSite { get; init; }
 }
 
@@ -29,6 +31,9 @@ public sealed record InvoiceDraftLine(
 {
     public string? DiscountKind { get; init; }
 }
+
+/// <summary>Exact decimal values for the review form.</summary>
+public sealed record InvoiceDraftAmounts(string? TotalValueExcludingVat, string? VatRate, string? Vat, string? TotalValueIncludingVat);
 
 /// <summary>Structured fields and the original PDF of an invoice awaiting review.</summary>
 public sealed record InvoiceDraftDetails(
@@ -52,8 +57,14 @@ public sealed record InvoiceDraftDetails(
 {
     public string Status => InvoiceDraftSummary.PendingReviewStatus;
     public InvoiceExtractionStatus ExtractionStatus { get; init; }
+    public InvoiceDraftSourceSite? SourceSite { get; init; }
     public string? FileName { get; init; }
     public string? FileUrl { get; init; }
+    public InvoiceDraftAmounts Amounts => new(
+        TotalValueExcludingVat?.ToString(CultureInfo.InvariantCulture),
+        VatRate?.ToString(CultureInfo.InvariantCulture),
+        Vat?.ToString(CultureInfo.InvariantCulture),
+        TotalValueIncludingVat?.ToString(CultureInfo.InvariantCulture));
 }
 
 /// <summary>Pagination parameters for the invoice review list.</summary>

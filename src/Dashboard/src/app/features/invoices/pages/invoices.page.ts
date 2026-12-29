@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, viewChild } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { ActionButtonComponent } from '../../../shared/ui/action-button/action-button.component';
 import { DataTableComponent } from '../../../shared/data-table/data-table.component';
@@ -11,10 +13,12 @@ import { InvoiceIntakeDialogComponent, InvoiceIntakeResult } from '../components
 import { InvoiceReviewTableComponent } from '../components/invoice-review-table/invoice-review-table.component';
 import { DashboardInvoice } from '../models/dashboard-invoice.model';
 import { DashboardInvoicesService } from '../services/dashboard-invoices.service';
+import { invoicePaymentClockTime } from '../utils/invoice-document-dates';
 import {
   formatInvoiceAmountValue,
   formatInvoiceDateTimeValue,
-  formatInvoiceDateValue
+  formatInvoiceDateValue,
+  formatInvoiceDocumentDateValue
 } from '../utils/invoice-formatters';
 
 const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
@@ -48,7 +52,7 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
     label: 'Date',
     sortable: true,
     filter: { kind: 'text', placeholder: 'Filter Date' },
-    displayFormatter: (value) => formatInvoiceDateValue(value)
+    displayFormatter: formatInvoiceDocumentDateValue
   },
   {
     key: 'created',
@@ -110,7 +114,7 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
     label: 'Payment Term',
     sortable: true,
     filter: { kind: 'text', placeholder: 'Filter Payment Term (date)' },
-    displayFormatter: (value) => formatInvoiceDateValue(value)
+    displayFormatter: formatInvoiceDocumentDateValue
   },
   {
     key: 'totalValueExcludingVat',
@@ -148,7 +152,9 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
     label: 'Payment Time',
     sortable: true,
     filter: { kind: 'text', placeholder: 'Filter Payment Time' },
-    displayFormatter: (value) => formatInvoiceDateTimeValue(value)
+    displayFormatter: (value, invoice) => invoice.hasReviewedDocument
+      ? invoicePaymentClockTime(invoice.paymentTime) || '—'
+      : formatInvoiceDateTimeValue(value)
   },
   {
     key: 'paymentMethod',
@@ -160,7 +166,7 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
 
 @Component({
   selector: 'app-invoices-page',
-  imports: [ActionButtonComponent, DataTableComponent, MatDialogModule, MatTabsModule, InvoiceReviewTableComponent],
+  imports: [ActionButtonComponent, DataTableComponent, MatButtonModule, MatDialogModule, MatTabsModule, InvoiceReviewTableComponent],
   templateUrl: './invoices.page.html',
   styleUrl: './invoices.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -168,6 +174,12 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
 export class InvoicesPage {
   private readonly dashboardInvoicesService = inject(DashboardInvoicesService);
   private readonly dialog = inject(MatDialog);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
+  private readonly invoiceTable = viewChild<DataTableComponent<DashboardInvoice>>('invoiceTable');
+  private readonly targetInvoiceId =
+    this.route?.snapshot.queryParamMap.get('approved') ?? this.route?.snapshot.queryParamMap.get('invoice');
+  private initialFilterApplied = false;
 
   readonly invoices = signal<readonly DashboardInvoice[]>([]);
   readonly invoicesFilteredCount = signal(0);
@@ -176,12 +188,23 @@ export class InvoicesPage {
   readonly columns = INVOICE_COLUMNS;
   readonly pageSize = 50;
   readonly pageSizeOptions = [50, 100, 500, 1000] as const;
-  readonly selectedTab = signal(0);
+  readonly selectedTab = signal(this.route?.snapshot.queryParamMap.get('tab') === 'for-review' ? 1 : 0);
+  readonly focusedInvoice = signal(!!this.targetInvoiceId);
+  readonly justApproved = signal(this.route?.snapshot.queryParamMap.has('approved') ?? false);
   readonly draftUploadRevision = signal(0);
   readonly isIncompleteInvoice = (invoice: DashboardInvoice): boolean =>
     invoice.isComplete !== true;
 
   constructor() {
+    effect(() => {
+      const table = this.invoiceTable();
+      if (table && this.targetInvoiceId && !this.initialFilterApplied) {
+        this.initialFilterApplied = true;
+        table.onFilterValueChange('id', this.targetInvoiceId);
+        table.applySearchFilters();
+      }
+    });
+
     effect(() => {
       const tableState = this.tableState();
 
@@ -207,6 +230,15 @@ export class InvoicesPage {
 
   onTableStateChange(state: DataTableState<DashboardInvoice>): void {
     this.tableState.set(state);
+  }
+
+  showAllInvoices(): void {
+    this.invoiceTable()?.clearFilters();
+    this.focusedInvoice.set(false);
+    this.justApproved.set(false);
+    void this.router.navigate([], {
+      relativeTo: this.route, queryParamsHandling: 'merge', queryParams: { approved: null, invoice: null }, replaceUrl: true
+    });
   }
 
   openAddInvoiceDialog(): void {

@@ -11,6 +11,7 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     {
         builder.ToTable("Invoices");
         builder.Ignore(invoice => invoice.IsComplete);
+        builder.Ignore(invoice => invoice.HasReviewedDocument);
 
         builder.Property(invoice => invoice.NumberId)
             .ValueGeneratedOnAdd()

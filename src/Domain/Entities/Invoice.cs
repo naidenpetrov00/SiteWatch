@@ -25,6 +25,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public Guid? ExtractionLeaseId { get; private set; }
     public DateTimeOffset? ExtractionLeaseExpiresAt { get; private set; }
     public bool IsComplete => Status == InvoiceStatus.Complete;
+    public bool HasReviewedDocument => IsComplete && SupplierName is not null;
     public string? InvoiceNumber { get; private set; }
     public DateTimeOffset? Date { get; private set; }
     public string? TaxIdentifier { get; private set; }
@@ -69,6 +70,72 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
             throw new InvalidOperationException("Extraction can only update an invoice awaiting review.");
         }
 
+        ApplyDraftData(data);
+    }
+
+    public void ApproveDraft(
+        InvoiceDraftData data,
+        Person supplier,
+        string? email,
+        string? phoneNumber,
+        string contactPerson,
+        DateTimeOffset? paymentDate,
+        DateTimeOffset? paymentTime)
+    {
+        if (Status != InvoiceStatus.PendingReview)
+        {
+            throw new InvalidOperationException("Only a draft awaiting review can be approved.");
+        }
+
+        if (data is not
+            {
+                Supplier: { Eik: { } eik, Address: { } address, Name: not null },
+                InvoiceNumber: { } invoiceNumber,
+                Date: { } date,
+                PaymentTerm: { } paymentTerm,
+                TotalValueExcludingVat: { } net,
+                Vat: { } vat,
+                TotalValueIncludingVat: { } total,
+                PaymentMethod: { } paymentMethod
+            })
+        {
+            throw new ArgumentException("Approval requires the completed invoice values.", nameof(data));
+        }
+
+        ApplyDraftData(data);
+        SetStructuredData(supplier.Id, supplier, invoiceNumber, date, eik, address, email, phoneNumber,
+            contactPerson, paymentTerm, net, data.VatRate, vat, total, paymentMethod, paymentDate, paymentTime);
+
+        if (ExtractionStatus is InvoiceExtractionStatus.Pending or InvoiceExtractionStatus.Processing)
+        {
+            ExtractionStatus = InvoiceExtractionStatus.NotRequested;
+        }
+
+        ExtractionNextAttemptAt = null;
+        ExtractionLeaseId = null;
+        ExtractionLeaseExpiresAt = null;
+    }
+
+    public bool MatchesApproval(
+        InvoiceDraftData data, Guid supplierId, DateTimeOffset? paymentDate, DateTimeOffset? paymentTime)
+    {
+        if (!HasReviewedDocument || SupplierId != supplierId || PaymentDate != paymentDate || PaymentTime != paymentTime)
+        {
+            return false;
+        }
+
+        var storedDetails = new InvoiceDraftData(
+            new InvoiceDraftPartyData(SupplierName, Address, TaxIdentifier, SupplierVatNumber),
+            new InvoiceDraftPartyData(RecipientName, RecipientAddress, RecipientEik, RecipientVatNumber),
+            InvoiceNumber, Date, TaxEventDate, PaymentTerm, Currency, TotalValueExcludingVat, VatRate, Vat,
+            TotalValueIncludingVat, PaymentMethod, Iban, data.Lines);
+
+        return storedDetails == data
+            && _lines.OrderBy(line => line.Position).Select(line => line.ToDraftData()).SequenceEqual(data.Lines);
+    }
+
+    private void ApplyDraftData(InvoiceDraftData data)
+    {
         SupplierName = data.Supplier.Name;
         Address = data.Supplier.Address;
         TaxIdentifier = data.Supplier.Eik;
@@ -100,7 +167,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
                 _lines.Add(line);
             }
 
-            line.ApplyExtraction(data.Lines[index]);
+            line.SetDetails(data.Lines[index]);
         }
     }
 
@@ -177,7 +244,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
         string contactPerson,
         DateTimeOffset paymentTerm,
         decimal totalValueExcludingVat,
-        decimal vatRate,
+        decimal? vatRate,
         decimal vat,
         decimal totalValueIncludingVat,
         string paymentMethod,

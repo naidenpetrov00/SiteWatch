@@ -185,3 +185,26 @@
     justify-content: flex-start;
   }
 }
+.data-table__status {
+  display: inline-block;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--mat-sys-on-surface-variant);
+  background: var(--mat-sys-surface-container-high);
+}
+
+.data-table__status--info {
+  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-secondary-container);
+}
+
+.data-table__status--success {
+  color: var(--sw-success);
+  background: var(--sw-success-container);
+}
+
+.data-table__status--warning {
+  color: var(--sw-warning);
+  background: var(--sw-warning-container);
+}

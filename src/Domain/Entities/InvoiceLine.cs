@@ -25,7 +25,10 @@ public sealed class InvoiceLine : BaseEntity
     public string? DiscountKind { get; private set; }
     public decimal? Amount { get; private set; }
 
-    internal void ApplyExtraction(InvoiceDraftLineData data)
+    internal InvoiceDraftLineData ToDraftData() =>
+        new(Code, Description, Quantity, Unit, UnitPrice, Discount, DiscountKind, Amount);
+
+    internal void SetDetails(InvoiceDraftLineData data)
     {
         Code = data.Code;
         Description = data.Description;

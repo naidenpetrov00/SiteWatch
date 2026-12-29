@@ -222,7 +222,7 @@ public sealed partial class DashboardInvoicesQuery
         );
 
     private static readonly Expression<Func<Invoice, string>> SupplierDisplayLabel = invoice =>
-        invoice.Supplier == null
+        invoice.SupplierName ?? (invoice.Supplier == null
             ? string.Empty
             : invoice.Supplier.Type == PersonType.Company
             ? invoice.Supplier.CompanyName ?? string.Empty
@@ -232,7 +232,7 @@ public sealed partial class DashboardInvoicesQuery
                     + " "
                     + (invoice.Supplier.MiddleName ?? string.Empty)
                     + " "
-                    + (invoice.Supplier.LastName ?? string.Empty);
+                    + (invoice.Supplier.LastName ?? string.Empty));
 
     private static readonly Expression<Func<Invoice, string>> SubmittedFromSiteDisplayLabel = invoice =>
         invoice.SubmittedFromSite == null ? string.Empty : invoice.SubmittedFromSite.Name.Value;

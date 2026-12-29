@@ -21,7 +21,8 @@ export interface DataTableColumn<T extends object> {
   label: string;
   sortable?: boolean;
   sortKey?: string;
-  cellType?: 'text' | 'button' | 'external-link' | 'internal-link';
+  cellType?: 'text' | 'button' | 'external-link' | 'internal-link' | 'status';
+  statusTone?: (row: T) => 'neutral' | 'info' | 'success' | 'warning';
   filter?: DataTableFilterConfig<T>;
   valueAccessor?: (row: T) => unknown;
   displayFormatter?: (value: unknown, row: T) => string;

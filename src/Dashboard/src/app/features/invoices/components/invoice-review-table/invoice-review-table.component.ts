@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { Router } from '@angular/router';
 import { injectQuery, keepPreviousData } from '@tanstack/angular-query-experimental';
 
 import { DataTableComponent } from '../../../../shared/data-table/data-table.component';
-import { DataTableColumn, DataTableState } from '../../../../shared/data-table/data-table.types';
-import { InvoiceDraftSummary, InvoiceDraftsService } from '../../services/invoice-drafts.service';
+import { DataTableColumn, DataTableRowAction, DataTableState } from '../../../../shared/data-table/data-table.types';
+import { INVOICE_EXTRACTION_STATUS, InvoiceDraftSummary } from '../../models/invoice-draft.model';
+import { InvoiceDraftsService } from '../../services/invoice-drafts.service';
 import { formatInvoiceDateTimeValue } from '../../utils/invoice-formatters';
 
 @Component({
@@ -27,16 +29,19 @@ import { formatInvoiceDateTimeValue } from '../../utils/invoice-formatters';
       [filteredRowsTotal]="query.data()?.filteredCount ?? 0"
       [overallRowsTotal]="query.data()?.totalCount ?? 0"
       [columns]="columns"
+      [rowActions]="rowActions"
       [pageSize]="pageSize"
       [pageSizeOptions]="pageSizeOptions"
       [resetPageToken]="uploadRevision()"
       (tableStateChange)="setPage($event)"
+      (rowActionClicked)="openReview($event.row)"
     />
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class InvoiceReviewTableComponent {
   private readonly drafts = inject(InvoiceDraftsService);
+  private readonly router = inject(Router);
   readonly active = input.required<boolean>();
   readonly uploadRevision = input.required<number>();
 
@@ -45,7 +50,18 @@ export class InvoiceReviewTableComponent {
   protected readonly columns: readonly DataTableColumn<InvoiceDraftSummary>[] = [
     { key: 'numberId', label: 'Draft number', sortable: false },
     { key: 'created', label: 'Submitted', sortable: false, displayFormatter: formatInvoiceDateTimeValue },
-    { key: 'sourceSite', label: 'Source site', sortable: false, valueAccessor: (draft) => draft.sourceSite?.name ?? '—' }
+    { key: 'sourceSite', label: 'Source site', sortable: false, valueAccessor: (draft) => draft.sourceSite?.name ?? '—' },
+    {
+      key: 'extractionStatus',
+      label: 'Extraction',
+      sortable: false,
+      cellType: 'status',
+      valueAccessor: (draft) => INVOICE_EXTRACTION_STATUS[draft.extractionStatus]?.label ?? 'Status unavailable',
+      statusTone: (draft) => INVOICE_EXTRACTION_STATUS[draft.extractionStatus]?.tone ?? 'neutral'
+    }
+  ];
+  protected readonly rowActions: readonly DataTableRowAction<InvoiceDraftSummary>[] = [
+    { id: 'review', label: 'Review', ariaLabelAccessor: (draft) => `Review draft ${draft.numberId}` }
   ];
 
   private readonly page = signal({ pageIndex: 0, pageSize: this.pageSize, revision: 0 });
@@ -61,9 +77,14 @@ export class InvoiceReviewTableComponent {
       queryFn: () => this.drafts.list(pageIndex, pageSize),
       enabled: this.active(),
       staleTime: 0,
+      refetchInterval: this.active() ? 10_000 : false,
       placeholderData: keepPreviousData
     };
   });
+
+  protected openReview(draft: InvoiceDraftSummary): void {
+    void this.router.navigate(['/invoices', 'drafts', draft.id, 'review']);
+  }
 
   protected setPage(state: DataTableState<InvoiceDraftSummary>): void {
     const { pageIndex, pageSize } = state.page;

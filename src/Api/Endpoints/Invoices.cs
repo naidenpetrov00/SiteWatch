@@ -76,6 +76,16 @@ public class Invoices : EndpointGroupBase
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
+        drafts.MapPatch("/{invoiceId:guid}/approve", ApproveDraft)
+            .WithName("ApproveInvoiceDraft")
+            .WithSummary("Approve an invoice draft with its confirmed values")
+            .WithDescription("An identical approval can be retried. Different values for an approved invoice conflict.")
+            .Produces<ApproveInvoiceDraftResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         drafts.MapPost("/{invoiceId:guid}/extraction/retry", RetryDraftExtraction)
             .WithName("RetryInvoiceDraftExtraction")
             .WithSummary("Queue another extraction attempt for a failed invoice draft")
@@ -245,6 +255,19 @@ public class Invoices : EndpointGroupBase
             InvoiceDraftExtractionRetryResult.NotFound => TypedResults.NotFound(),
             _ => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
                 title: "Extraction retry is unavailable for this invoice draft.")
+        };
+    }
+
+    private static async Task<Results<Ok<ApproveInvoiceDraftResponse>, NotFound, ProblemHttpResult>> ApproveDraft(
+        IMediator mediator, Guid invoiceId, ApproveInvoiceDraftRequest request, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new ApproveInvoiceDraftCommand(invoiceId, request), cancellationToken);
+        return result switch
+        {
+            InvoiceDraftApprovalResult.Approved => TypedResults.Ok(new ApproveInvoiceDraftResponse(invoiceId)),
+            InvoiceDraftApprovalResult.NotFound => TypedResults.NotFound(),
+            _ => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict,
+                title: "This invoice has already been approved with different values or is no longer awaiting review.")
         };
     }
 
@@ -440,4 +463,7 @@ public class Invoices : EndpointGroupBase
 
     /// <summary>Identifies the newly created invoice draft.</summary>
     public sealed record CreateInvoiceDraftResponse(Guid Id);
+
+    /// <summary>Identifies the existing invoice record after approval.</summary>
+    public sealed record ApproveInvoiceDraftResponse(Guid Id);
 }

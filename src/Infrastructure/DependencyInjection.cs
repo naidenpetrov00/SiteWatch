@@ -94,7 +94,9 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceBlobService, BlobInvoiceService>();
         services.AddScoped<IInvoicePhotoRenderer, InvoicePhotoRenderer>();
         services.AddScoped<IEmailService, EmailService>();
-        services.AddScoped<IInvoiceService, InvoiceService>();
+        services.AddScoped<InvoiceService>();
+        services.AddScoped<IInvoiceService>(provider => provider.GetRequiredService<InvoiceService>());
+        services.AddScoped<IInvoiceDraftApprovalService>(provider => provider.GetRequiredService<InvoiceService>());
         services.AddScoped<InvoiceExtractionStore>();
         services.AddScoped<IInvoiceDraftExtractionRetry>(provider =>
             provider.GetRequiredService<InvoiceExtractionStore>());
