@@ -37,12 +37,19 @@ internal static class BackgroundWorkerConsoleLoggingExtensions
         return services;
     }
 
-    // Lease renewal and release can appear in the console without their query tags.
+    // Background worker updates can appear in the console without their query tags.
     private static bool IsRetailerLeaseUpdate(string message) =>
         message.Contains("UPDATE [r]", StringComparison.Ordinal)
         && message.Contains("SET [r].[LeaseExpiresAt] =", StringComparison.Ordinal)
         && message.Contains("FROM [RetailerPriceCollectionWorkerLeases] AS [r]", StringComparison.Ordinal)
         && message.Contains("WHERE [r].[Id] = N'retailer-price-collection' AND [r].[OwnerId] =", StringComparison.Ordinal);
+
+    private static bool IsInvoiceExtractionRecoveryUpdate(string message) =>
+        message.Contains("UPDATE [i]", StringComparison.Ordinal)
+        && message.Contains("SET [i].[ExtractionStatus] = CASE", StringComparison.Ordinal)
+        && message.Contains("[i].[ExtractionLeaseExpiresAt] = NULL", StringComparison.Ordinal)
+        && message.Contains("FROM [Invoices] AS [i]", StringComparison.Ordinal)
+        && message.Contains("[i].[ExtractionLeaseExpiresAt] <= @now", StringComparison.Ordinal);
 
     private sealed class BackgroundWorkerConsoleLoggerProvider(
         ConsoleLoggerProvider inner) : ILoggerProvider, ISupportExternalScope
@@ -81,7 +88,8 @@ internal static class BackgroundWorkerConsoleLoggingExtensions
                         || message.Contains(LeadershipReleaseTag, StringComparison.Ordinal)
                         || message.Contains(InsuranceCleanupPollTag, StringComparison.Ordinal)
                         || message.Contains(InvoiceExtractionPollTag, StringComparison.Ordinal)
-                        || IsRetailerLeaseUpdate(message))
+                        || IsRetailerLeaseUpdate(message)
+                        || IsInvoiceExtractionRecoveryUpdate(message))
                     {
                         return;
                     }
