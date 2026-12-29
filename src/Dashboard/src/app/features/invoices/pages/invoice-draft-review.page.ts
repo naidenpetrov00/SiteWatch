@@ -12,7 +12,7 @@ import { debounceTime, map, merge, of, switchMap } from 'rxjs';
 import { DashboardPersonLookup } from '../../persons/models/dashboard-person-lookup.model';
 import { DashboardPersonsService } from '../../persons/services/dashboard-persons.service';
 import { InvoiceDraftPdfComponent } from '../components/invoice-draft-pdf.component';
-import { INVOICE_EXTRACTION_STATUS, isExtractionActive } from '../models/invoice-draft.model';
+import { INVOICE_EXTRACTION_STATUS, InvoiceDraftDetails, isExtractionActive } from '../models/invoice-draft.model';
 import { InvoiceDraftsService } from '../services/invoice-drafts.service';
 import {
   createInvoiceReviewForm, createInvoiceReviewLine, fillInvoiceReviewForm,
@@ -52,7 +52,7 @@ export class InvoiceDraftReviewPage {
   private readonly serverRequiresConfirmation = signal(false);
   private initialized = false;
 
-  protected readonly draftQuery = injectQuery(() => ({
+  protected readonly draftQuery = injectQuery<InvoiceDraftDetails>(() => ({
     queryKey: ['invoices', 'draft', this.invoiceId],
     queryFn: () => this.drafts.get(this.invoiceId),
     refetchInterval: (query) => isExtractionActive(query.state.data?.extractionStatus) && !this.saving()

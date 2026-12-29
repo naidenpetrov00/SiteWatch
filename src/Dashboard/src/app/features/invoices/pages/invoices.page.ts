@@ -197,15 +197,6 @@ export class InvoicesPage {
 
   constructor() {
     effect(() => {
-      const table = this.invoiceTable();
-      if (table && this.targetInvoiceId && !this.initialFilterApplied) {
-        this.initialFilterApplied = true;
-        table.onFilterValueChange('id', this.targetInvoiceId);
-        table.applySearchFilters();
-      }
-    });
-
-    effect(() => {
       const tableState = this.tableState();
 
       if (!tableState) {
@@ -229,6 +220,15 @@ export class InvoicesPage {
   }
 
   onTableStateChange(state: DataTableState<DashboardInvoice>): void {
+    const table = this.invoiceTable();
+    if (table && this.targetInvoiceId && !this.initialFilterApplied) {
+      // The first table state has already read the table's required inputs.
+      this.initialFilterApplied = true;
+      table.onFilterValueChange('id', this.targetInvoiceId);
+      table.applySearchFilters();
+      return;
+    }
+
     this.tableState.set(state);
   }
 
