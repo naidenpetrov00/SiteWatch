@@ -766,6 +766,25 @@ namespace Infrastructure.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<int>("ExtractionAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("ExtractionLeaseExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ExtractionLeaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ExtractionNextAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ExtractionStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Iban")
                         .HasMaxLength(34)
                         .HasColumnType("nvarchar(34)");
@@ -871,6 +890,8 @@ namespace Infrastructure.Data.Migrations
 
                     b.HasIndex("SupplierId");
 
+                    b.HasIndex("Status", "ExtractionStatus", "ExtractionNextAttemptAt");
+
                     b.ToTable("Invoices", (string)null);
                 });
 
@@ -895,6 +916,10 @@ namespace Infrastructure.Data.Migrations
                     b.Property<decimal?>("Discount")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("DiscountKind")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
 
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uniqueidentifier");

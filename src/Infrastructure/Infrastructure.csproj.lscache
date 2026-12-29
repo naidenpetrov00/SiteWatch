@@ -147,6 +147,8 @@ Data/
   20261216140952_AddProposalActivityBreakdown.Designer.cs
   20261225132540_AddInvoiceReviewDrafts.cs
   20261225132540_AddInvoiceReviewDrafts.Designer.cs
+  20261229074413_AddInvoiceExtraction.cs
+  20261229074413_AddInvoiceExtraction.Designer.cs
   ApplicationDbContextModelSnapshot.cs
  SeedData/
   ActivityCatalogSeedData.cs
