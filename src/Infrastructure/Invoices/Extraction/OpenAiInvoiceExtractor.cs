@@ -21,11 +21,18 @@ public sealed class OpenAiInvoiceExtractor(HttpClient httpClient, InvoiceExtract
         Return printed dates as YYYY-MM-DD. Use the printed invoice currency as a three-letter currency code.
         If the document shows equivalent totals in another currency, take amounts from the invoice currency.
         Leave vatRate null when multiple rates apply. Read printed totals and use numbers with a decimal point.
+        For totalValueExcludingVat, use the explicitly labeled invoice-level tax base (e.g. „Данъчна основа“,
+        „Дан. основа“). If absent, use an explicitly labeled total excluding VAT, or null if neither is printed.
+        Preserve a printed zero. A generic label such as „Сума“ is ambiguous for this field.
         Read discounts as printed, with discountKind percent or amount when the form is clear. If both are
         printed for one row, use the percentage. Keep the printed IBAN without spacing.
-        Follow page order and the visual order of product or service rows on each page. Keep genuine repeated
-        rows and distinguish them from repeated headers, carry-forward amounts and document totals. Combine
-        wrapped text belonging to one row. Include a distinct product row even if some of its cells are illegible.
+        Follow page order and the visual order of product or service rows on each page. For overlapping photos
+        on adjacent pages, compare the rows at the end of one page with those at the start of the next.
+        Record each printed row visible in both photos once, using the clearest reading of its cells.
+        Use the surrounding row sequence to identify overlap. Keep separate purchases even if their codes,
+        descriptions, quantities, and prices match. Exclude repeated headers, carry-forward amounts, and document
+        totals from lines. Combine wrapped text belonging to one row. Include a distinct product row even if
+        some of its cells are illegible.
         Use an empty lines array if no product or service row can be identified.
         """;
 
