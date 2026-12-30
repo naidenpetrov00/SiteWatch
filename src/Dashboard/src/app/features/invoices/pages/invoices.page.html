@@ -37,10 +37,12 @@
         [filteredRowsTotal]="invoicesFilteredCount()"
         [overallRowsTotal]="invoicesTotalCount()"
         [columns]="columns"
+        [rowActions]="rowActions"
         [pageSize]="pageSize"
         [pageSizeOptions]="pageSizeOptions"
         (tableStateChange)="onTableStateChange($event)"
         (cellButtonClicked)="onCellButtonClicked($event)"
+        (rowActionClicked)="onRowActionClicked($event)"
       />
     </mat-tab>
     <mat-tab label="For Review">

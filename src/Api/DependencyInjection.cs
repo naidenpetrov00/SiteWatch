@@ -122,6 +122,7 @@ public static class DependencyInjection
                         .AllowAnyOrigin()
                         .AllowAnyHeader()
                         .AllowAnyMethod()
+                        .WithExposedHeaders("Content-Disposition")
                         .SetPreflightMaxAge(TimeSpan.FromHours(1));
                 }
             );
@@ -144,6 +145,7 @@ public static class DependencyInjection
                         .WithOrigins(allowedOrigins)
                         .AllowAnyHeader()
                         .AllowAnyMethod()
+                        .WithExposedHeaders("Content-Disposition")
                         .SetPreflightMaxAge(TimeSpan.FromHours(1))
                 );
             }

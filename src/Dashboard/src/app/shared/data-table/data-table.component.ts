@@ -72,6 +72,7 @@ export class DataTableComponent<T extends object> {
   readonly filterApplyMode = input<DataTableFilterMode>('instant');
   readonly showFilterControls = input(true);
   readonly showExport = input(true);
+  readonly showPagination = input(true);
   readonly errorRowPredicate = input<((row: T) => boolean) | null>(null);
   readonly rowActions = input<readonly DataTableRowAction<T>[]>([]);
 

@@ -1,15 +1,23 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, effect, inject, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { ActionButtonComponent } from '../../../shared/ui/action-button/action-button.component';
 import { DataTableComponent } from '../../../shared/data-table/data-table.component';
-import { DataTableColumn, DataTableState } from '../../../shared/data-table/data-table.types';
+import {
+  DataTableColumn,
+  DataTableRowAction,
+  DataTableRowActionEvent,
+  DataTableState
+} from '../../../shared/data-table/data-table.types';
 import { AddInvoiceDialogComponent } from '../components/add-invoice-dialog/add-invoice-dialog.component';
 import { InvoiceDialogComponent } from '../components/invoice-dialog/invoice-dialog.component';
 import { InvoiceIntakeDialogComponent, InvoiceIntakeResult } from '../components/invoice-intake-dialog/invoice-intake-dialog.component';
+import { InvoiceProductsDialogComponent } from '../components/invoice-products-dialog.component';
 import { InvoiceReviewTableComponent } from '../components/invoice-review-table/invoice-review-table.component';
 import { DashboardInvoice } from '../models/dashboard-invoice.model';
 import { DashboardInvoicesService } from '../services/dashboard-invoices.service';
@@ -166,7 +174,10 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
 
 @Component({
   selector: 'app-invoices-page',
-  imports: [ActionButtonComponent, DataTableComponent, MatButtonModule, MatDialogModule, MatTabsModule, InvoiceReviewTableComponent],
+  imports: [
+    ActionButtonComponent, DataTableComponent, MatButtonModule, MatDialogModule,
+    MatSnackBarModule, MatTabsModule, InvoiceReviewTableComponent
+  ],
   templateUrl: './invoices.page.html',
   styleUrl: './invoices.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -174,18 +185,33 @@ const INVOICE_COLUMNS: readonly DataTableColumn<DashboardInvoice>[] = [
 export class InvoicesPage {
   private readonly dashboardInvoicesService = inject(DashboardInvoicesService);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
   private readonly invoiceTable = viewChild<DataTableComponent<DashboardInvoice>>('invoiceTable');
   private readonly targetInvoiceId =
     this.route?.snapshot.queryParamMap.get('approved') ?? this.route?.snapshot.queryParamMap.get('invoice');
   private initialFilterApplied = false;
+  private readonly downloadingIds = signal<ReadonlySet<string>>(new Set());
 
   readonly invoices = signal<readonly DashboardInvoice[]>([]);
   readonly invoicesFilteredCount = signal(0);
   readonly invoicesTotalCount = signal(0);
   readonly tableState = signal<DataTableState<DashboardInvoice> | null>(null);
   readonly columns = INVOICE_COLUMNS;
+  readonly rowActions: readonly DataTableRowAction<DashboardInvoice>[] = [
+    {
+      id: 'products',
+      label: 'Products',
+      ariaLabelAccessor: (invoice) => `Products for invoice #${invoice.numberId}`
+    },
+    {
+      id: 'download-document',
+      label: 'Download document',
+      ariaLabelAccessor: (invoice) => `Download document for invoice #${invoice.numberId}`,
+      disabledPredicate: (invoice) => this.downloadingIds().has(invoice.id)
+    }
+  ];
   readonly pageSize = 50;
   readonly pageSizeOptions = [50, 100, 500, 1000] as const;
   readonly selectedTab = signal(this.route?.snapshot.queryParamMap.get('tab') === 'for-review' ? 1 : 0);
@@ -271,5 +297,44 @@ export class InvoicesPage {
       maxWidth: 'calc(100vw - 2rem)',
       data: event.row
     });
+  }
+
+  onRowActionClicked({ row, action }: DataTableRowActionEvent<DashboardInvoice>): void {
+    switch (action.id) {
+      case 'products':
+        this.dialog.open(InvoiceProductsDialogComponent, {
+          width: '64rem',
+          maxWidth: 'calc(100vw - 2rem)',
+          maxHeight: 'calc(100dvh - 2rem)',
+          autoFocus: 'dialog',
+          data: { id: row.id, numberId: row.numberId }
+        });
+        break;
+      case 'download-document':
+        void this.downloadDocument(row);
+        break;
+    }
+  }
+
+  private async downloadDocument(invoice: DashboardInvoice): Promise<void> {
+    if (this.downloadingIds().has(invoice.id)) {
+      return;
+    }
+
+    this.downloadingIds.update((ids) => new Set(ids).add(invoice.id));
+    try {
+      await this.dashboardInvoicesService.downloadDocument(invoice.id);
+    } catch (error) {
+      const message = error instanceof HttpErrorResponse && error.status === 404
+        ? 'No document is available for this invoice.'
+        : 'The document could not be downloaded. Try again.';
+      this.snackBar.open(`Invoice #${invoice.numberId}. ${message}`, 'Dismiss');
+    } finally {
+      this.downloadingIds.update((ids) => {
+        const remaining = new Set(ids);
+        remaining.delete(invoice.id);
+        return remaining;
+      });
+    }
   }
 }

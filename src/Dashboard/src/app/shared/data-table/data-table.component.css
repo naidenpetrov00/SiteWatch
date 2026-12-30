@@ -130,7 +130,7 @@
 }
 
 .data-table__table {
-  min-width: 72rem;
+  min-width: var(--data-table-min-width, 72rem);
   width: 100%;
   background-color: var(--sw-panel);
   font-variant-numeric: tabular-nums;

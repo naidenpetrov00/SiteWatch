@@ -373,9 +373,7 @@ public sealed class InvoiceService(
         CancellationToken cancellationToken
     )
     {
-        return await dbContext.Invoices
-            .AsNoTracking()
-            .Where(invoice => invoice.Status != InvoiceStatus.PendingReview)
+        return await DashboardInvoices()
             .ToPagedResultAsync<Domain.Entities.Invoice, DashboardInvoiceDto, DashboardInvoicesQuery>(
                 request,
                 DashboardInvoicesQuery.Table,
@@ -383,6 +381,45 @@ public sealed class InvoiceService(
                 cancellationToken
             );
     }
+
+    public async Task<IReadOnlyList<DashboardInvoiceProduct>> GetDashboardInvoiceProductsAsync(
+        Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var lines = await DashboardInvoices()
+            .Where(invoice => invoice.Id == invoiceId)
+            .Select(invoice => invoice.Lines
+                .OrderBy(line => line.Position)
+                .Select(line => new
+                {
+                    line.Position,
+                    line.Code,
+                    line.Description,
+                    line.Quantity,
+                    line.Unit,
+                    line.UnitPrice,
+                    line.Discount,
+                    line.DiscountKind,
+                    line.Amount
+                })
+                .ToList())
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
+
+        return lines.Select(line => new DashboardInvoiceProduct(
+            line.Position,
+            line.Code,
+            line.Description,
+            line.Quantity?.ToString(CultureInfo.InvariantCulture),
+            line.Unit,
+            line.UnitPrice?.ToString(CultureInfo.InvariantCulture),
+            line.Discount?.ToString(CultureInfo.InvariantCulture),
+            line.DiscountKind,
+            line.Amount?.ToString(CultureInfo.InvariantCulture))).ToArray();
+    }
+
+    private IQueryable<Invoice> DashboardInvoices() => dbContext.Invoices
+        .AsNoTracking()
+        .Where(invoice => invoice.Status != InvoiceStatus.PendingReview);
 
     public async Task<IReadOnlyList<SiteInvoiceDto>> GetSiteInvoicesAsync(
         Guid siteId,
@@ -482,9 +519,7 @@ public sealed class InvoiceService(
         Guid invoiceId,
         CancellationToken cancellationToken)
     {
-        if (!await dbContext.Invoices.AsNoTracking()
-                .AnyAsync(invoice => invoice.Id == invoiceId
-                    && invoice.Status != InvoiceStatus.PendingReview, cancellationToken))
+        if (!await DashboardInvoices().AnyAsync(invoice => invoice.Id == invoiceId, cancellationToken))
         {
             throw new NotFoundException(nameof(Invoice), invoiceId.ToString());
         }

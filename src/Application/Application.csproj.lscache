@@ -159,6 +159,7 @@ Insurance/
  InsuranceValidation.cs
 Invoices/
  Commands/
+  ApproveInvoiceDraft.cs
   CreateInvoice.cs
   CreateInvoiceDraft.cs
   CreateInvoiceFromFile.cs
@@ -172,6 +173,7 @@ Invoices/
   UploadInvoiceFile.cs
  Extraction/ExtractedInvoice.cs
  Queries/
+  DashboardInvoiceDetails.cs
   DashboardInvoiceDto.cs
   DashboardInvoices.cs
   DashboardInvoicesQuery.Table.cs

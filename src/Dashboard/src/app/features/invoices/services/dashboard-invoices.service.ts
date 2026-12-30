@@ -10,8 +10,10 @@ import {
   UpdateDashboardInvoiceRequest
 } from '../models/create-dashboard-invoice-request.model';
 import { DashboardInvoice } from '../models/dashboard-invoice.model';
+import { DashboardInvoiceProduct } from '../models/dashboard-invoice-product.model';
 import { DashboardInvoicesResponse } from '../models/dashboard-invoices-response.model';
 import { UpdateInvoiceSiteAllocationsRequest } from '../models/invoice-site-allocation.model';
+import { invoiceDocumentFileName } from '../utils/invoice-document-filename';
 
 interface CreateDashboardInvoiceResponse {
   id: string;
@@ -141,6 +143,34 @@ export class DashboardInvoicesService {
 
   uploadInvoiceFile(invoiceId: string, file: File): Promise<void> {
     return this.uploadInvoiceFileMutation.mutateAsync({ invoiceId, file });
+  }
+
+  getProducts(invoiceId: string) {
+    return this.http.get<readonly DashboardInvoiceProduct[]>(
+      buildApiUrl(`/invoices/${encodeURIComponent(invoiceId)}/products`)
+    );
+  }
+
+  async downloadDocument(invoiceId: string): Promise<void> {
+    const response = await firstValueFrom(this.http.get(
+      buildApiUrl(`/invoices/${encodeURIComponent(invoiceId)}/file`),
+      { observe: 'response', responseType: 'blob' }
+    ));
+    if (!response.body) {
+      throw new Error('Empty invoice document response.');
+    }
+
+    const url = URL.createObjectURL(response.body);
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = invoiceDocumentFileName(
+        response.headers.get('Content-Disposition'), response.body.type, invoiceId
+      );
+      link.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   private toQueryState(state: DataTableState<DashboardInvoice>): DashboardInvoicesQueryState {

@@ -36,6 +36,9 @@ public interface IInvoiceService
         CancellationToken cancellationToken
     );
 
+    Task<IReadOnlyList<DashboardInvoiceProduct>> GetDashboardInvoiceProductsAsync(
+        Guid invoiceId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<SiteInvoiceDto>> GetSiteInvoicesAsync(
         Guid siteId,
         string userId,

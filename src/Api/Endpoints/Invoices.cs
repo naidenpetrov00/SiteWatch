@@ -103,6 +103,20 @@ public class Invoices : EndpointGroupBase
             .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost(string.Empty, CreateInvoice);
+        group.MapGet("/{invoiceId:guid}/products", GetDashboardInvoiceProducts)
+            .WithName("GetDashboardInvoiceProducts")
+            .WithSummary("Get saved invoice product lines in document order")
+            .Produces<IReadOnlyList<DashboardInvoiceProduct>>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+        group.MapGet("/{invoiceId:guid}/file", DownloadDashboardInvoiceDocument)
+            .WithName("DownloadDashboardInvoiceDocument")
+            .WithSummary("Download the stored invoice document")
+            .Produces<FileStreamHttpResult>(StatusCodes.Status200OK, "application/pdf", "image/jpeg", "image/png")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
         group.MapPut("/{invoiceId:guid}", UpdateInvoice);
         group.MapPut("/{invoiceId:guid}/site-allocations", UpdateInvoiceSiteAllocations);
         group.MapPut("/{invoiceId:guid}/file", UploadInvoiceFile)
@@ -291,6 +305,23 @@ public class Invoices : EndpointGroupBase
     {
         var invoiceId = await mediator.Send(command, cancellationToken);
         return TypedResults.Created($"/invoices/{invoiceId}", new { id = invoiceId });
+    }
+
+    private static async Task<Ok<IReadOnlyList<DashboardInvoiceProduct>>> GetDashboardInvoiceProducts(
+        IMediator mediator, HttpResponse response, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        SetSensitiveResponseHeaders(response);
+        var products = await mediator.Send(new GetDashboardInvoiceProductsQuery(invoiceId), cancellationToken);
+        return TypedResults.Ok(products);
+    }
+
+    private static async Task<FileStreamHttpResult> DownloadDashboardInvoiceDocument(
+        IMediator mediator, HttpResponse response, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        SetSensitiveResponseHeaders(response);
+        var file = await mediator.Send(new DownloadDashboardInvoiceDocumentQuery(invoiceId), cancellationToken);
+        response.ContentLength = file.ContentLength;
+        return TypedResults.File(file.Stream, file.ContentType, file.FileName);
     }
 
     private static async Task<NoContent> UpdateInvoiceSiteAllocations(
