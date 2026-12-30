@@ -1,7 +1,7 @@
-using Application.SeedWork.Exceptions;
 using Application.SeedWork.Interfaces;
 using Application.SeedWork.Models.Internal;
 using Application.SeedWork.Security;
+using Ardalis.GuardClauses;
 using MediatR;
 
 namespace Application.Invoices.Queries;
