@@ -5,17 +5,20 @@ import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { injectQuery } from '@tanstack/angular-query-experimental';
-import { debounceTime, map, merge, of, switchMap } from 'rxjs';
+import { map, merge, of, startWith, switchMap, timer } from 'rxjs';
 
+import { AddPersonDialogComponent } from '../../persons/components/add-person-dialog/add-person-dialog.component';
+import { AddPersonSupplierData } from '../../persons/components/add-person-dialog/add-person-dialog.types';
 import { DashboardPersonLookup } from '../../persons/models/dashboard-person-lookup.model';
 import { DashboardPersonsService } from '../../persons/services/dashboard-persons.service';
 import { InvoiceDraftPdfComponent } from '../components/invoice-draft-pdf.component';
 import { INVOICE_EXTRACTION_STATUS, InvoiceDraftDetails, isExtractionActive } from '../models/invoice-draft.model';
 import { InvoiceDraftsService } from '../services/invoice-drafts.service';
 import {
-  createInvoiceReviewForm, createInvoiceReviewLine, fillInvoiceReviewForm,
+  createInvoiceReviewForm, createInvoiceReviewLine, fillInvoiceReviewForm, fillPristineInvoiceReviewSupplier,
   invoiceReviewAmountDifferences, toInvoiceApprovalRequest
 } from '../utils/invoice-draft-review.form';
 
@@ -24,11 +27,13 @@ interface ApprovalValidationError {
   message?: string;
 }
 
+const EMPTY_SUPPLIERS: readonly DashboardPersonLookup[] = [];
+
 @Component({
   selector: 'app-invoice-draft-review-page',
   imports: [
     InvoiceDraftPdfComponent, MatAutocompleteModule, MatButtonModule, MatButtonToggleModule,
-    ReactiveFormsModule, RouterLink
+    MatDialogModule, ReactiveFormsModule, RouterLink
   ],
   templateUrl: './invoice-draft-review.page.html',
   styleUrl: './invoice-draft-review.page.css',
@@ -39,6 +44,7 @@ export class InvoiceDraftReviewPage {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly builder = inject(FormBuilder);
+  private readonly dialog = inject(MatDialog);
   private readonly drafts = inject(InvoiceDraftsService);
   private readonly persons = inject(DashboardPersonsService);
   protected readonly invoiceId = this.route.snapshot.paramMap.get('invoiceId') ?? '';
@@ -49,8 +55,12 @@ export class InvoiceDraftReviewPage {
   protected readonly fieldErrors = signal<readonly ApprovalValidationError[]>([]);
   protected readonly supplierSearch = new FormControl<string | DashboardPersonLookup>('', { nonNullable: true });
   protected readonly form = createInvoiceReviewForm(this.builder);
+  private readonly addingSupplier = signal(false);
+  private readonly selectedSupplier = signal<DashboardPersonLookup | null>(null);
   private readonly serverRequiresConfirmation = signal(false);
-  private initialized = false;
+  private appliedDraft?: InvoiceDraftDetails;
+  private supplierEdited = false;
+  private automaticSupplierEik = '';
 
   protected readonly draftQuery = injectQuery<InvoiceDraftDetails>(() => ({
     queryKey: ['invoices', 'draft', this.invoiceId],
@@ -72,15 +82,56 @@ export class InvoiceDraftReviewPage {
       : 'The invoice draft could not be loaded.';
   });
 
-  protected readonly supplierResults = toSignal(this.supplierSearch.valueChanges.pipe(
-    debounceTime(250),
-    switchMap((value) => typeof value === 'string' && value.trim().length > 0
-      ? this.persons.searchSuppliers(value).then((people) => ({ people, error: false })).catch(() => ({
-          people: [] as readonly DashboardPersonLookup[],
-          error: true
-        }))
-      : of({ people: [] as readonly DashboardPersonLookup[], error: false }))
-  ), { initialValue: { people: [] as readonly DashboardPersonLookup[], error: false } });
+  private readonly documentEik = toSignal(this.form.valueChanges.pipe(
+    map(() => this.form.controls.supplier.controls.eik.value.trim())
+  ), { initialValue: '' });
+  private readonly exactEik = computed(() => this.documentEik().replace(/[^\p{Nd}]/gu, ''));
+  protected readonly exactSupplierQuery = injectQuery(() => {
+    const eik = this.exactEik();
+    return {
+      queryKey: ['persons', 'exact-eik', eik],
+      queryFn: async () => ({ eik, people: await this.persons.findByEik(eik) }),
+      enabled: !!eik,
+      refetchOnWindowFocus: false,
+      retry: false
+    };
+  });
+  private readonly exactSupplierResult = computed(() => {
+    const result = this.exactSupplierQuery.data();
+    return result?.eik === this.exactEik() ? result : undefined;
+  });
+  protected readonly exactSuppliers = computed(() => this.exactSupplierResult()?.people ?? EMPTY_SUPPLIERS);
+  protected readonly canAddSupplier = computed(() => {
+    if (!this.draftQuery.data() || this.selectedSupplier()) return false;
+    if (!this.documentEik()) return !this.extracting();
+
+    return this.exactSupplierQuery.isSuccess() && !this.exactSupplierQuery.isFetching()
+      && this.exactSupplierResult()?.people.length === 0;
+  });
+  protected readonly availableSupplierEik = computed(() =>
+    this.documentEik() ? null : this.selectedSupplier()?.eik ?? null);
+
+  protected get supplierEikMissing(): boolean {
+    return this.form.controls.supplier.controls.eik.touched && !this.documentEik();
+  }
+
+  private readonly supplierInput = toSignal(this.supplierSearch.valueChanges, { initialValue: '' });
+  private readonly manualSupplierResults = toSignal(this.supplierSearch.valueChanges.pipe(
+    switchMap((value) => typeof value === 'string' && value.trim()
+      ? timer(250).pipe(
+          switchMap(() => this.persons.searchSuppliers(value)
+            .then((people) => ({ people, error: false, pending: false }))
+            .catch(() => ({ people: EMPTY_SUPPLIERS, error: true, pending: false }))),
+          startWith({ people: EMPTY_SUPPLIERS, error: false, pending: true })
+        )
+      : of({ people: EMPTY_SUPPLIERS, error: false, pending: false }))
+  ), { initialValue: { people: EMPTY_SUPPLIERS, error: false, pending: false } });
+  protected readonly supplierResults = computed(() => {
+    const value = this.supplierInput();
+    return typeof value === 'string' && value.trim()
+      ? this.manualSupplierResults()
+      : { people: this.exactSuppliers(), error: false, pending: false };
+  });
 
   protected readonly differences = toSignal(this.form.valueChanges.pipe(
     map(() => {
@@ -115,16 +166,37 @@ export class InvoiceDraftReviewPage {
   constructor() {
     effect(() => {
       const draft = this.draftQuery.data();
-      if (draft && !this.saving() && (!this.initialized || this.form.pristine)) {
-        fillInvoiceReviewForm(this.form, this.builder, draft);
-        this.initialized = true;
+      if (draft && !this.saving() && !this.conflict() && !this.addingSupplier() && draft !== this.appliedDraft) {
+        if (!this.appliedDraft || this.form.pristine) {
+          fillInvoiceReviewForm(this.form, this.builder, draft);
+        } else {
+          fillPristineInvoiceReviewSupplier(this.form, draft);
+        }
+        this.appliedDraft = draft;
       }
+    });
+
+    effect(() => {
+      const eik = this.exactEik();
+      const result = this.exactSupplierResult();
+      if (this.addingSupplier() || this.saving() || this.conflict() || this.supplierEdited) return;
+
+      if (this.automaticSupplierEik && this.automaticSupplierEik !== eik) {
+        this.automaticSupplierEik = '';
+        this.writeRegistrySupplier(null);
+      }
+
+      if (!result || !this.exactSupplierQuery.isSuccess() || this.exactSupplierQuery.isFetching()) return;
+      const supplier = result.people.length === 1 ? result.people[0] : null;
+      this.automaticSupplierEik = supplier ? eik : '';
+      if (this.selectedSupplier()?.id !== supplier?.id) this.writeRegistrySupplier(supplier);
     });
 
     this.supplierSearch.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
       if (typeof value === 'string') {
+        this.supplierEdited = true;
+        this.selectedSupplier.set(null);
         this.form.controls.supplierId.setValue('');
-        this.form.markAsDirty();
       }
     });
 
@@ -141,10 +213,43 @@ export class InvoiceDraftReviewPage {
     typeof value === 'string' ? value : value?.displayName ?? '';
 
   protected selectSupplier(supplier: DashboardPersonLookup): void {
-    this.form.controls.supplierId.setValue(supplier.id);
-    this.form.markAsDirty();
-    const name = this.form.controls.supplier.controls.name;
-    if (!name.value.trim()) name.setValue(supplier.displayName);
+    this.supplierEdited = true;
+    this.writeRegistrySupplier(supplier);
+  }
+
+  protected addSupplier(): void {
+    if (!this.canAddSupplier() || this.addingSupplier() || this.saving() || this.conflict()) return;
+
+    const { name, address } = this.form.controls.supplier.getRawValue();
+    this.addingSupplier.set(true);
+    this.dialog.open<AddPersonDialogComponent, AddPersonSupplierData, true | DashboardPersonLookup>(AddPersonDialogComponent, {
+      data: { name, address, eik: this.exactEik() },
+      autoFocus: false,
+      width: '72rem',
+      maxWidth: 'calc(100vw - 2rem)'
+    }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((supplier) => {
+      if (supplier && supplier !== true) {
+        this.selectSupplier(supplier);
+        if (this.exactEik()) void this.exactSupplierQuery.refetch();
+      }
+      this.addingSupplier.set(false);
+    });
+  }
+
+  protected useSelectedSupplierEik(): void {
+    const eik = this.availableSupplierEik();
+    const control = this.form.controls.supplier.controls.eik;
+    if (!eik || control.value.trim()) return;
+
+    control.markAsDirty();
+    control.setValue(eik);
+  }
+
+  private writeRegistrySupplier(supplier: DashboardPersonLookup | null): void {
+    this.selectedSupplier.set(supplier);
+    this.form.controls.supplierId.setValue(supplier?.id ?? '');
+    if (supplier) this.supplierSearch.setValue(supplier);
+    else this.supplierSearch.reset('', { emitEvent: false });
   }
 
   protected addLine(): void {
@@ -174,13 +279,15 @@ export class InvoiceDraftReviewPage {
   }
 
   protected async approve(): Promise<void> {
-    if (this.saving() || this.conflict()) return;
+    if (this.saving() || this.conflict() || this.addingSupplier()) return;
 
     this.submitError.set('');
     this.fieldErrors.set([]);
-    if (this.form.invalid) {
+    if (!this.documentEik() || this.form.invalid) {
       this.form.markAllAsTouched();
-      this.submitError.set('Complete the required fields and correct the highlighted values.');
+      this.submitError.set(this.documentEik()
+        ? 'Complete the required fields and correct the highlighted values.'
+        : 'Enter the tax identifier (EIK / EGN) in Supplier on document before approving.');
       return;
     }
 

@@ -59,6 +59,17 @@ export function createInvoiceReviewLine(builder: FormBuilder, line?: InvoiceDraf
 
 export type InvoiceReviewForm = ReturnType<typeof createInvoiceReviewForm>;
 
+export function fillPristineInvoiceReviewSupplier(form: InvoiceReviewForm, draft: InvoiceDraftDetails): void {
+  const supplier = form.controls.supplier;
+  const extracted = partyToForm(draft.supplier);
+
+  for (const field of ['name', 'address', 'eik', 'vatNumber'] as const) {
+    const control = supplier.controls[field];
+    if (control.pristine) control.setValue(extracted[field], { emitEvent: false });
+  }
+  form.updateValueAndValidity();
+}
+
 export function fillInvoiceReviewForm(form: InvoiceReviewForm, builder: FormBuilder, draft: InvoiceDraftDetails): void {
   form.patchValue({
     supplier: partyToForm(draft.supplier),

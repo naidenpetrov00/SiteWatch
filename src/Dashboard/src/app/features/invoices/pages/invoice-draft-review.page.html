@@ -52,23 +52,41 @@
 
           <section class="review-section">
             <h2>Parties</h2>
-            <label class="review-supplier">Registered supplier <span aria-hidden="true">*</span>
-              <input [formControl]="supplierSearch" [matAutocomplete]="suppliers" autocomplete="off"
-                placeholder="Search by name, EIK or EGN" aria-required="true"
-                [attr.aria-invalid]="form.controls.supplierId.touched && form.controls.supplierId.invalid" />
-            </label>
+            <div class="review-supplier-actions">
+              <label class="review-supplier">Registered supplier <span aria-hidden="true">*</span>
+                <input [formControl]="supplierSearch" [matAutocomplete]="suppliers" autocomplete="off"
+                  placeholder="Search by name, EIK or EGN" aria-required="true"
+                  [attr.aria-invalid]="form.controls.supplierId.touched && form.controls.supplierId.invalid" />
+              </label>
+              @if (canAddSupplier()) {
+                <button mat-stroked-button type="button" (click)="addSupplier()">Add supplier</button>
+              }
+            </div>
             <mat-autocomplete #suppliers="matAutocomplete" [displayWith]="displaySupplier"
               (optionSelected)="selectSupplier($event.option.value)">
               @for (supplier of supplierResults().people; track supplier.id) {
-                <mat-option [value]="supplier">{{ supplier.displayName }}</mat-option>
+                <mat-option [value]="supplier">
+                  {{ supplier.displayName }}@if (supplier.eik) { · {{ supplier.eik }} }
+                </mat-option>
               } @empty {
                 @if (supplierSearch.value && !form.controls.supplierId.value) {
                   <mat-option disabled class="sw-picker-message">
-                    {{ supplierResults().error ? 'Supplier search is unavailable. Try again.' : 'No matching suppliers' }}
+                    @if (supplierResults().pending) { Searching… }
+                    @else if (supplierResults().error) { Supplier search is unavailable. Try again. }
+                    @else { No matching suppliers }
                   </mat-option>
                 }
               }
             </mat-autocomplete>
+            @if (exactSupplierQuery.isError()) {
+              <div class="review-supplier-actions">
+                <p class="review-note" role="status">The exact EIK lookup failed. You can still search the registry.</p>
+                <button mat-button type="button" [disabled]="exactSupplierQuery.isFetching()"
+                  (click)="exactSupplierQuery.refetch()">Retry EIK lookup</button>
+              </div>
+            } @else if (exactSuppliers().length > 1 && !form.controls.supplierId.value) {
+              <p class="review-note" role="status">Several registry records share this EIK. Choose the supplier.</p>
+            }
             @if (form.controls.supplierId.touched && form.controls.supplierId.invalid) {
               <p class="review-field-error">Select a supplier from the registry.</p>
             }
@@ -88,9 +106,26 @@
                           [required]="party.key === 'supplier'"></textarea>
                       } @else {
                         <input [formControlName]="field.key" [attr.maxlength]="field.maxLength"
-                          [required]="party.key === 'supplier' && field.key !== 'vatNumber'" />
+                          [required]="party.key === 'supplier' && field.key !== 'vatNumber'"
+                          [attr.aria-invalid]="party.key === 'supplier' && field.key === 'eik' && supplierEikMissing
+                            ? 'true' : null"
+                          [attr.aria-describedby]="party.key === 'supplier' && field.key === 'eik' && supplierEikMissing
+                            ? 'supplier-document-eik-error' : null" />
+                      }
+                      @if (party.key === 'supplier' && field.key === 'eik' && supplierEikMissing) {
+                        <span id="supplier-document-eik-error" class="review-field-error">
+                          The supplier tax identifier from the document is required for approval.
+                        </span>
                       }
                     </label>
+                  }
+                  @if (party.key === 'supplier' && availableSupplierEik(); as eik) {
+                    <div class="review-field-wide">
+                      <p class="review-note">Registry EIK: {{ eik }}. Use it only after confirming it appears on the PDF.</p>
+                      <button mat-stroked-button type="button" (click)="useSelectedSupplierEik()">
+                        Use EIK from selected supplier
+                      </button>
+                    </div>
                   }
                 </div>
               </fieldset>

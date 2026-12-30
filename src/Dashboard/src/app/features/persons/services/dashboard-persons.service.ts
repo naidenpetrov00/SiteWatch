@@ -146,6 +146,14 @@ export class DashboardPersonsService {
     );
   }
 
+  findByEik(eik: string): Promise<readonly DashboardPersonLookup[]> {
+    return firstValueFrom(
+      this.http.get<readonly DashboardPersonLookup[]>(buildApiUrl('/dashboard/persons/search'), {
+        params: new HttpParams().set('exactEik', eik)
+      })
+    );
+  }
+
   searchCompanies(
     searchTerm: string
   ): Promise<readonly DashboardCompanyPersonLookup[]> {

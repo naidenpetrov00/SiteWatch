@@ -10,6 +10,7 @@ public sealed record PersonLookupDto
     public string? MiddleName { get; init; }
     public string? LastName { get; init; }
     public string? CompanyName { get; init; }
+    public string? Eik { get; init; }
 
     public static PersonLookupDto From(Person person) =>
         new()
@@ -19,6 +20,7 @@ public sealed record PersonLookupDto
             FirstName = person.FirstName,
             MiddleName = person.MiddleName,
             LastName = person.LastName,
-            CompanyName = person.CompanyName
+            CompanyName = person.CompanyName,
+            Eik = person.Eik
         };
 }

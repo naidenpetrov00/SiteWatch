@@ -6,10 +6,14 @@ import {
   inject,
   signal
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { MatDialogRef } from '@angular/material/dialog';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 
+import { DashboardPersonLookup } from '../../models/dashboard-person-lookup.model';
 import { DashboardPersonsService } from '../../services/dashboard-persons.service';
 import { DialogActionBarComponent } from '../../../../shared/ui/dialog-action-bar/dialog-action-bar.component';
 import { DialogShellComponent } from '../../../../shared/ui/dialog-shell/dialog-shell.component';
@@ -25,7 +29,9 @@ import {
   AddPersonContactTypeOption,
   AddPersonDialogFormGroup,
   AddPersonLegalFormOption,
+  AddPersonSupplierData,
   AddPersonTypeOption,
+  LEGAL_FORM_OPTIONS,
   PERSON_TYPES,
   AddPersonVatCountryCodeOption,
   AddPersonWizardTabId
@@ -50,6 +56,7 @@ import { getPersonError } from '../../utils/person-error';
   selector: 'app-add-person-dialog',
   imports: [
     ReactiveFormsModule,
+    MatButtonModule,
     DialogActionBarComponent,
     DialogShellComponent,
     DialogWizardTabsComponent,
@@ -65,7 +72,8 @@ import { getPersonError } from '../../utils/person-error';
 export class AddPersonDialogComponent implements OnInit {
   private readonly formBuilder = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly dialogRef = inject(MatDialogRef<AddPersonDialogComponent>);
+  private readonly dialogRef = inject<MatDialogRef<AddPersonDialogComponent, true | DashboardPersonLookup>>(MatDialogRef);
+  private readonly supplier = inject<AddPersonSupplierData | null>(MAT_DIALOG_DATA, { optional: true });
   private readonly dashboardPersonsService = inject(DashboardPersonsService);
 
   readonly wizardTabs = ADD_PERSON_WIZARD_TABS;
@@ -75,34 +83,85 @@ export class AddPersonDialogComponent implements OnInit {
     'Capture the primary identity first, then move through addresses, contacts, and bank accounts.';
   readonly selectedTabId = signal<AddPersonWizardTabId>(this.wizardTabs[0].id);
   readonly saveError = signal<string | null>(null);
-  readonly isCreatingPerson = () => this.dashboardPersonsService.createPersonMutation.isPending();
+  readonly isCreatingPerson = signal(false);
+  readonly existingSuppliers = signal<readonly DashboardPersonLookup[]>([]);
   readonly personTypes = PERSON_TYPES;
   readonly validationLimits = ADD_PERSON_VALIDATION_LIMITS;
 
   readonly personForm = this.createPersonForm();
 
   ngOnInit(): void {
+    if (this.supplier) {
+      const { name, eik, address } = this.supplier;
+      const trimmedName = name.trim();
+      const legalForm = LEGAL_FORM_OPTIONS.find(({ value }) => trimmedName.toUpperCase().endsWith(` ${value}`));
+      this.personForm.patchValue({
+        type: PERSON_TYPES.company,
+        companyName: legalForm ? trimmedName.slice(0, -legalForm.value.length).trimEnd() : trimmedName,
+        legalForm: legalForm?.value ?? '',
+        eik
+      });
+      if (address.trim()) {
+        this.personForm.controls.addresses.at(0).patchValue({ addressDetails: address.trim(), isPrimary: true });
+      }
+
+      const { type, eik: eikControl } = this.personForm.controls;
+      merge(type.valueChanges, eikControl.valueChanges).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+        if (this.existingSuppliers().length) this.saveError.set(null);
+        this.existingSuppliers.set([]);
+      });
+    }
     this.configurePrimaryInfoValidators();
   }
 
   closeDialog(): void {
-    this.dialogRef.close();
+    if (!this.isCreatingPerson()) this.dialogRef.close();
+  }
+
+  chooseExistingSupplier(person: DashboardPersonLookup): void {
+    this.dialogRef.close(person);
   }
 
   async submitPerson(): Promise<void> {
+    if (this.isCreatingPerson() || this.existingSuppliers().length) return;
     if (this.personForm.invalid) {
       this.personForm.markAllAsTouched();
       return;
     }
 
     this.saveError.set(null);
+    this.isCreatingPerson.set(true);
+    this.dialogRef.disableClose = true;
+    const request = toCreateDashboardPersonRequest(this.personForm);
 
     try {
-      const request = toCreateDashboardPersonRequest(this.personForm);
-      await this.dashboardPersonsService.createPerson(request);
-      this.dialogRef.close(true);
+      const { id } = await this.dashboardPersonsService.createPerson(request);
+      const firstName = request.firstName?.trim() || null;
+      const middleName = request.middleName?.trim() || null;
+      const lastName = request.lastName?.trim() || null;
+      const companyName = request.companyName?.trim() || null;
+      this.dialogRef.close(this.supplier ? {
+        id, firstName, middleName, lastName, companyName,
+        displayName: companyName ?? [firstName, middleName, lastName].filter(Boolean).join(' '),
+        eik: request.eik ?? null
+      } : true);
     } catch (error) {
       this.saveError.set(getPersonError(error, 'The person could not be created. Please try again.'));
+      if (this.supplier && request.eik && error instanceof HttpErrorResponse && error.status === 409) {
+        try {
+          const matches = await this.dashboardPersonsService.findByEik(request.eik);
+          const { type, eik } = this.personForm.controls;
+          if (!this.destroyRef.destroyed && type.value === PERSON_TYPES.company && eik.value === request.eik) {
+            this.existingSuppliers.set(matches);
+            if (matches.length) this.saveError.set('A person with this EIK already exists. Select the supplier below.');
+          }
+        } catch {
+          this.saveError.set('The person could not be created and the EIK lookup failed. Try again.');
+        }
+      }
+    } finally {
+      this.dialogRef.disableClose = false;
+      this.isCreatingPerson.set(false);
     }
   }
 

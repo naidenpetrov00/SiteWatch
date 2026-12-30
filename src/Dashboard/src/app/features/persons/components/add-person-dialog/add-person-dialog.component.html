@@ -49,16 +49,22 @@
     @if (saveError()) {
       <p class="add-person-dialog__error" role="alert">{{ saveError() }}</p>
     }
+    @for (supplier of existingSuppliers(); track supplier.id) {
+      <button mat-stroked-button type="button" (click)="chooseExistingSupplier(supplier)">
+        Use {{ supplier.displayName }} ({{ supplier.eik }})
+      </button>
+    }
   </form>
 
   <app-dialog-action-bar
     dialog-shell-actions
     [cancelLabel]="'Cancel'"
+    [cancelDisabled]="isCreatingPerson()"
     [submitLabel]="'Submit'"
     [showSecondary]="false"
     [submitFormId]="'add-person-dialog-form'"
     [submitButtonType]="'submit'"
-    [submitDisabled]="!personForm.valid || isCreatingPerson()"
+    [submitDisabled]="!personForm.valid || isCreatingPerson() || !!existingSuppliers().length"
     (cancel)="closeDialog()"
   />
 </app-dialog-shell>
