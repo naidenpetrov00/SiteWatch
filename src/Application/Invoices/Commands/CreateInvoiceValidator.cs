@@ -17,9 +17,9 @@ public class InvoiceDetailsCommandValidator<TCommand> : AbstractValidator<TComma
             .Must(BeValidDateTimeOffset)
             .WithMessage("Date must be a valid date.");
         RuleFor(x => x.PaymentTerm)
-            .NotEmpty()
             .Must(BeValidDateTimeOffset)
-            .WithMessage("PaymentTerm must be a valid date.");
+            .WithMessage("PaymentTerm must be a valid date.")
+            .When(x => !string.IsNullOrWhiteSpace(x.PaymentTerm));
         if (allowZeroTotal)
         {
             RuleFor(x => x.TotalValue).GreaterThanOrEqualTo(0m);
