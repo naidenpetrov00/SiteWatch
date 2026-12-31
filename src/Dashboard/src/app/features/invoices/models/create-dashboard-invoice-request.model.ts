@@ -5,7 +5,7 @@ export interface CreateDashboardInvoiceRequest {
   supplierId: string;
   invoiceNumber: string;
   date: string;
-  paymentTerm: string;
+  paymentTerm: string | null;
   totalValue: number;
   vatRate: number;
   paymentMethod: string;

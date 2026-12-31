@@ -536,9 +536,7 @@ export class AddInvoiceDialogComponent implements OnInit {
       iban: this.formBuilder.nonNullable.control({ value: '', disabled: true }, {
         validators: [Validators.maxLength(this.validationLimits.iban)]
       }),
-      paymentTerm: this.formBuilder.control<Date | null>(null, {
-        validators: [Validators.required]
-      }),
+      paymentTerm: this.formBuilder.control<Date | null>(null),
       totalValue: this.formBuilder.control<number | null>(null, {
         validators: [Validators.required, decimalValidator(), positiveDecimalValidator()]
       }),

@@ -22,7 +22,7 @@ export function createInvoiceReviewForm(builder: FormBuilder) {
     invoiceNumber: ['', [Validators.required, Validators.maxLength(100)]],
     date: ['', Validators.required],
     taxEventDate: [''],
-    paymentTerm: ['', Validators.required],
+    paymentTerm: [''],
     paymentDate: [''],
     paymentTime: [''],
     currency: ['', Validators.pattern(/^[A-Za-z]{3}$/)],

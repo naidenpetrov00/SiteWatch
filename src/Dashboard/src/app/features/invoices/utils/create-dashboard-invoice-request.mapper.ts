@@ -22,7 +22,7 @@ export function toCreateDashboardInvoiceRequest(
     supplierId: value.supplierId.trim(),
     invoiceNumber: value.invoiceNumber.trim(),
     date: formatLocalDate(value.date),
-    paymentTerm: formatLocalDate(value.paymentTerm),
+    paymentTerm: value.paymentTerm ? formatLocalDate(value.paymentTerm) : null,
     totalValue: Number(value.totalValue),
     vatRate: value.vatRate ?? 0,
     paymentMethod: value.paymentMethod.trim(),
