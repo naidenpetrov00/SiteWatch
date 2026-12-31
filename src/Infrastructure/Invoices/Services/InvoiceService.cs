@@ -163,7 +163,7 @@ public sealed class InvoiceService(
             cancellationToken);
 
         var date = ParseDateTimeOffset(request.Date, nameof(request.Date));
-        var paymentTerm = ParseDateTimeOffset(request.PaymentTerm, nameof(request.PaymentTerm));
+        var paymentTerm = ParseOptionalDateTimeOffset(request.PaymentTerm, nameof(request.PaymentTerm));
         var paymentDate = ParseOptionalDateTimeOffset(request.PaymentDate, nameof(request.PaymentDate));
         var paymentTime = ParseOptionalDateTimeOffset(request.PaymentTime, nameof(request.PaymentTime));
         var vatAmount = Math.Round(request.TotalValue * request.VatRate / 100m, 2, MidpointRounding.AwayFromZero);
@@ -239,7 +239,7 @@ public sealed class InvoiceService(
         var (net, vatRate, vatAmount, totalValueIncludingVat) = ResolveUpdateAmounts(invoice, request);
         var supplierDetails = await GetSupplierDetailsForUpdateAsync(invoice, request.SupplierId, cancellationToken);
         var date = ParseDateTimeOffset(request.Date, nameof(request.Date));
-        var paymentTerm = ParseDateTimeOffset(request.PaymentTerm, nameof(request.PaymentTerm));
+        var paymentTerm = ParseOptionalDateTimeOffset(request.PaymentTerm, nameof(request.PaymentTerm));
         var paymentDate = ParseOptionalDateTimeOffset(request.PaymentDate, nameof(request.PaymentDate));
         var paymentTime = ParseOptionalDateTimeOffset(request.PaymentTime, nameof(request.PaymentTime));
         if (request.SiteAllocations.Sum(allocation => allocation.Amount) > totalValueIncludingVat)

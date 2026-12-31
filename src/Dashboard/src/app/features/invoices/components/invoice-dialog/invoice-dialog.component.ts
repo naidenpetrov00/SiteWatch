@@ -243,7 +243,7 @@ export class InvoiceDialogComponent {
 
     const reviewedDetails = this.hasReviewedDocument ? {
       date: toInvoiceDocumentDate(request.date, this.invoice.date) ?? request.date,
-      paymentTerm: toInvoiceDocumentDate(request.paymentTerm, this.invoice.paymentTerm) ?? request.paymentTerm,
+      paymentTerm: toInvoiceDocumentDate(request.paymentTerm, this.invoice.paymentTerm),
       paymentDate: toInvoiceDocumentDate(request.paymentDate) ?? undefined,
       paymentTime: toInvoiceDocumentPaymentTime(request.paymentDate, paymentClockTime) ?? undefined,
       reviewedAmounts: {
@@ -496,9 +496,7 @@ export class InvoiceDialogComponent {
       phoneNumber: this.formBuilder.nonNullable.control({ value: this.invoice.phoneNumber ?? '', disabled: true }),
       contactPerson: this.formBuilder.nonNullable.control({ value: this.invoice.contactPerson ?? '', disabled: true }),
       iban: this.formBuilder.nonNullable.control({ value: this.invoice.iban ?? '', disabled: true }),
-      paymentTerm: this.formBuilder.control<Date | null>(toInvoiceLocalCalendarDate(this.invoice.paymentTerm), {
-        validators: [Validators.required]
-      }),
+      paymentTerm: this.formBuilder.control<Date | null>(toInvoiceLocalCalendarDate(this.invoice.paymentTerm)),
       totalValue: this.formBuilder.control<number | null>({ value: total, disabled: this.hasReviewedDocument }, {
         validators: [Validators.required, decimalValidator(), positiveDecimalValidator()]
       }),

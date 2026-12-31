@@ -9,7 +9,7 @@ public abstract record InvoiceDetailsCommand
     public Guid SupplierId { get; init; }
     public string InvoiceNumber { get; init; } = string.Empty;
     public string Date { get; init; } = string.Empty;
-    public string PaymentTerm { get; init; } = string.Empty;
+    public string? PaymentTerm { get; init; }
     public decimal TotalValue { get; init; }
     public decimal VatRate { get; init; }
     public string PaymentMethod { get; init; } = string.Empty;

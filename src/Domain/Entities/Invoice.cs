@@ -92,7 +92,6 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
                 Supplier: { Eik: { } eik, Address: { } address, Name: not null },
                 InvoiceNumber: { } invoiceNumber,
                 Date: { } date,
-                PaymentTerm: { } paymentTerm,
                 TotalValueExcludingVat: { } net,
                 Vat: { } vat,
                 TotalValueIncludingVat: { } total,
@@ -104,7 +103,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
 
         ApplyDraftData(data);
         SetStructuredData(supplier.Id, supplier, invoiceNumber, date, eik, address, email, phoneNumber,
-            contactPerson, paymentTerm, net, data.VatRate, vat, total, paymentMethod, paymentDate, paymentTime);
+            contactPerson, data.PaymentTerm, net, data.VatRate, vat, total, paymentMethod, paymentDate, paymentTime);
 
         if (ExtractionStatus is InvoiceExtractionStatus.Pending or InvoiceExtractionStatus.Processing)
         {
@@ -181,7 +180,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
         string? email,
         string? phoneNumber,
         string contactPerson,
-        DateTimeOffset paymentTerm,
+        DateTimeOffset? paymentTerm,
         decimal totalValueExcludingVat,
         decimal vat,
         decimal totalValueIncludingVat,
@@ -242,7 +241,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
         string? email,
         string? phoneNumber,
         string contactPerson,
-        DateTimeOffset paymentTerm,
+        DateTimeOffset? paymentTerm,
         decimal totalValueExcludingVat,
         decimal? vatRate,
         decimal vat,
@@ -318,7 +317,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
         string? email,
         string? phoneNumber,
         string contactPerson,
-        DateTimeOffset paymentTerm,
+        DateTimeOffset? paymentTerm,
         decimal totalValueExcludingVat,
         decimal? vatRate,
         decimal vat,

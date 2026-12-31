@@ -101,7 +101,6 @@ public sealed class ApproveInvoiceDraftValidator : AbstractValidator<ApproveInvo
             RuleFor(request => request.Recipient).NotNull().SetValidator(new ApprovalPartyValidator());
             RuleFor(request => request.InvoiceNumber).NotEmpty().MaximumLength(100);
             RuleFor(request => request.Date).NotNull();
-            RuleFor(request => request.PaymentTerm).NotNull();
             RuleFor(request => request.PaymentMethod).NotEmpty().MaximumLength(100);
             RuleFor(request => request.Currency).Matches("^[A-Za-z]{3}$")
                 .When(request => !string.IsNullOrWhiteSpace(request.Currency));
