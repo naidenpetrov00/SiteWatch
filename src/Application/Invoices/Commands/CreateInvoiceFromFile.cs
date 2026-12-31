@@ -10,7 +10,8 @@ public sealed record CreateInvoiceFromFileCommand(Guid SiteId, UploadedInvoiceFi
 
 public sealed class CreateInvoiceFromFileCommandHandler(
     IInvoiceService invoiceService,
-    IInvoiceBlobService invoiceBlobService,
+    InvoiceDraftWriter writer,
+    IInvoicePhotoRenderer renderer,
     IUser user)
     : IRequestHandler<CreateInvoiceFromFileCommand, Guid>
 {
@@ -27,24 +28,9 @@ public sealed class CreateInvoiceFromFileCommandHandler(
         await using var validatedFile = await InvoiceFileValidation.ValidateAndBufferAsync(
             request.File,
             cancellationToken);
-        var invoiceId = Guid.NewGuid();
-
-        await invoiceBlobService.UploadAsync(invoiceId, validatedFile, cancellationToken);
-
-        try
-        {
-            await invoiceService.CreateIncompleteAsync(
-                invoiceId,
-                request.SiteId,
-                userId,
-                cancellationToken);
-        }
-        catch
-        {
-            await invoiceBlobService.DeleteIfExistsAsync(invoiceId, CancellationToken.None);
-            throw;
-        }
-
-        return invoiceId;
+        await using var rendered = validatedFile.ContentType == "application/pdf"
+            ? null
+            : await renderer.RenderPdfAsync([validatedFile], cancellationToken);
+        return await writer.SaveNewAsync(rendered ?? validatedFile, cancellationToken, request.SiteId, userId);
     }
 }

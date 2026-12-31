@@ -1,11 +1,16 @@
+import { InvoiceDraftAmounts } from './invoice-draft.model';
 import { DashboardInvoiceSiteAllocation } from './invoice-site-allocation.model';
 
 export interface DashboardInvoice {
   id: string;
   numberId: number;
   isComplete: boolean;
+  hasReviewedDocument?: boolean;
   supplierId: string | null;
   supplierDisplayLabel: string | null;
+  registeredSupplierDisplayLabel?: string | null;
+  supplierVatNumber?: string | null;
+  iban?: string | null;
   submittedFromSiteName: string | null;
   invoiceNumber: string | null;
   date: string | null;
@@ -19,6 +24,7 @@ export interface DashboardInvoice {
   totalValueExcludingVat: number | null;
   vatRate: number | null;
   vat: number | null;
+  reviewedAmounts?: InvoiceDraftAmounts<string> | null;
   totalValueIncludingVat: number | null;
   paymentDate: string | null;
   paymentTime: string | null;

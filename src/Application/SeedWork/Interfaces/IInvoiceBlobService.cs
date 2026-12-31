@@ -11,6 +11,11 @@ public interface IInvoiceBlobService
         UploadedInvoiceFile file,
         CancellationToken cancellationToken = default);
 
+    Task<bool> TryUploadDraftSubmissionAsync(
+        Guid invoiceId, UploadedInvoiceFile file, string fingerprint, CancellationToken cancellationToken);
+
+    Task<string?> GetDraftSubmissionFingerprintAsync(Guid invoiceId, CancellationToken cancellationToken);
+
     Task DeleteIfExistsAsync(
         Guid invoiceId,
         CancellationToken cancellationToken = default);

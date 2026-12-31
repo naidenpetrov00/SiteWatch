@@ -9,7 +9,7 @@
     <section class="invoice-dialog__section">
       <h3 class="invoice-dialog__section-title">Supplier</h3>
       <mat-form-field appearance="outline" class="invoice-dialog__field--full invoice-dialog__supplier-search">
-        <mat-label>Supplier</mat-label>
+        <mat-label>{{ hasReviewedDocument ? 'Registered supplier' : 'Supplier' }}</mat-label>
         <input name="invoice-supplier-search"
           matInput
           [formControl]="supplierSearchControl"
@@ -38,6 +38,24 @@
           </mat-option>
         }
       </mat-autocomplete>
+
+      @if (hasReviewedDocument) {
+        <h4 class="invoice-dialog__section-title">Supplier on document</h4>
+        <dl class="invoice-dialog__definition-list invoice-dialog__document-supplier">
+          <div class="invoice-dialog__definition-item">
+            <dt>Name</dt>
+            <dd>{{ documentSupplierName || '—' }}</dd>
+          </div>
+          <div class="invoice-dialog__definition-item">
+            <dt>Tax identifier</dt>
+            <dd>{{ documentTaxIdentifier || '—' }}</dd>
+          </div>
+          <div class="invoice-dialog__definition-item">
+            <dt>VAT number</dt>
+            <dd>{{ documentVatNumber || '—' }}</dd>
+          </div>
+        </dl>
+      }
 
       <div class="invoice-dialog__grid">
         <mat-form-field appearance="outline" floatLabel="always">
@@ -84,31 +102,67 @@
         <app-datepicker label="Date" name="invoice-date" [control]="invoiceForm.controls.date" />
         <app-datepicker label="Payment Term" name="invoice-payment-term" [control]="invoiceForm.controls.paymentTerm" />
 
-        <mat-form-field appearance="outline">
-          <mat-label>Total Value</mat-label>
-          <input name="invoice-dialog-total-value" matInput formControlName="totalValue" type="number" inputmode="decimal" min="0.01" step="0.01"  autocomplete="off"/>
-          @if (invoiceForm.controls.totalValue.touched && invoiceForm.controls.totalValue.invalid) {
-            <mat-error>Enter a positive amount with up to two decimals.</mat-error>
-          }
-        </mat-form-field>
+        @if (hasReviewedDocument) {
+          <div class="invoice-dialog__grid invoice-dialog__reviewed-amounts" [formGroup]="reviewedAmountForm">
+            <mat-form-field appearance="outline">
+              <mat-label>Taxable amount</mat-label>
+              <input matInput formControlName="totalValueExcludingVat" inputmode="decimal" maxlength="19" required />
+              <mat-error>Enter zero or a positive amount with up to two decimals.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>VAT rate (%)</mat-label>
+              <input matInput formControlName="vatRate" inputmode="decimal" maxlength="6" />
+              <mat-hint>Leave blank for a missing or mixed rate.</mat-hint>
+              <mat-error>Enter a rate between 0% and 100% with up to two decimals.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>VAT amount</mat-label>
+              <input matInput formControlName="vat" inputmode="decimal" maxlength="19" required />
+              <mat-error>Enter zero or a positive amount with up to two decimals.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Total including VAT</mat-label>
+              <input matInput formControlName="totalValueIncludingVat" inputmode="decimal" maxlength="19" required />
+              <mat-error>Enter a positive amount with up to two decimals.</mat-error>
+            </mat-form-field>
+            @if (reviewedAmountsNeedConfirmation()) {
+              <div class="invoice-dialog__amount-warning">
+                <p id="invoice-edit-amount-warning" role="status">The updated amounts differ from the calculated amounts.</p>
+                <label>
+                  <input type="checkbox" [formControl]="confirmReviewedAmounts"
+                    aria-describedby="invoice-edit-amount-warning" />
+                  I confirm these amounts match the original document.
+                </label>
+              </div>
+            }
+          </div>
+        } @else {
+          <mat-form-field appearance="outline">
+            <mat-label>Total Value</mat-label>
+            <input name="invoice-dialog-total-value" matInput formControlName="totalValue" type="number" inputmode="decimal" min="0.01" step="0.01" autocomplete="off"/>
+            @if (invoiceForm.controls.totalValue.touched && invoiceForm.controls.totalValue.invalid) {
+              <mat-error>Enter a positive amount with up to two decimals.</mat-error>
+            }
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>VAT Rate</mat-label>
-          <input name="invoice-dialog-vat-rate" matInput formControlName="vatRate" type="number" inputmode="decimal" min="0" max="100" step="0.01"  autocomplete="off"/>
-          @if (invoiceForm.controls.vatRate.touched && invoiceForm.controls.vatRate.invalid) {
-            <mat-error>VAT Rate must be between 0% and 100%.</mat-error>
-          }
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>VAT Rate</mat-label>
+            <input name="invoice-dialog-vat-rate" matInput formControlName="vatRate" type="number" inputmode="decimal" min="0" max="100" step="0.01" autocomplete="off"/>
+            @if (invoiceForm.controls.vatRate.touched && invoiceForm.controls.vatRate.invalid) {
+              <mat-error>VAT Rate must be between 0% and 100%.</mat-error>
+            }
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>VAT Amount</mat-label>
-          <input name="invoice-dialog-vat-amount" matInput formControlName="vatAmount"  autocomplete="off"/>
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>VAT Amount</mat-label>
+            <input name="invoice-dialog-vat-amount" matInput formControlName="vatAmount" autocomplete="off"/>
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>Total Including VAT</mat-label>
-          <input name="invoice-dialog-total-value-including-vat" matInput formControlName="totalValueIncludingVat"  autocomplete="off"/>
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Total Including VAT</mat-label>
+            <input name="invoice-dialog-total-value-including-vat" matInput formControlName="totalValueIncludingVat" autocomplete="off"/>
+          </mat-form-field>
+        }
 
         <app-datepicker
           name="invoice-site-allocation-date"
@@ -224,7 +278,8 @@
     [showSecondary]="false"
     [submitFormId]="'invoice-edit-form'"
     [submitButtonType]="'submit'"
-    [submitDisabled]="invoiceForm.invalid || !supplierDetailsReady() || isSaving()"
+    [submitDisabled]="invoiceForm.invalid || !supplierDetailsReady() || isSaving()
+      || (hasReviewedDocument && reviewedAmountForm.invalid)"
     (cancel)="closeDialog()"
   />
 </app-dialog-shell>

@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Console;
 
 namespace Api.Logging;
 
-internal static class RetailerPriceCollectionPollingConsoleLoggingExtensions
+internal static class BackgroundWorkerConsoleLoggingExtensions
 {
     private const string DatabaseCommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
     private const int CommandExecutedEventId = 20101;
@@ -16,8 +16,11 @@ internal static class RetailerPriceCollectionPollingConsoleLoggingExtensions
         "SiteWatch.RetailerPriceCollection.Polling.LeadershipRenewal";
     private const string LeadershipReleaseTag =
         "SiteWatch.RetailerPriceCollection.Polling.LeadershipRelease";
+    private const string InsuranceCleanupPollTag =
+        "SiteWatch.InsuranceDocumentCleanup.Polling.PendingBlobIds";
+    private const string InvoiceExtractionPollTag = "SiteWatch.InvoiceExtraction.Polling";
 
-    public static IServiceCollection FilterRetailerPriceCollectionPollingFromConsole(
+    public static IServiceCollection FilterBackgroundWorkerCommandsFromConsole(
         this IServiceCollection services)
     {
         var consoleProvider = services.LastOrDefault(descriptor =>
@@ -30,22 +33,36 @@ internal static class RetailerPriceCollectionPollingConsoleLoggingExtensions
 
         services.Remove(consoleProvider);
         services.AddSingleton<ConsoleLoggerProvider>();
-        services.AddSingleton<ILoggerProvider, RetailerPriceCollectionPollingConsoleLoggerProvider>();
+        services.AddSingleton<ILoggerProvider, BackgroundWorkerConsoleLoggerProvider>();
         return services;
     }
 
-    private sealed class RetailerPriceCollectionPollingConsoleLoggerProvider(
+    // Background worker updates can appear in the console without their query tags.
+    private static bool IsRetailerLeaseUpdate(string message) =>
+        message.Contains("UPDATE [r]", StringComparison.Ordinal)
+        && message.Contains("SET [r].[LeaseExpiresAt] =", StringComparison.Ordinal)
+        && message.Contains("FROM [RetailerPriceCollectionWorkerLeases] AS [r]", StringComparison.Ordinal)
+        && message.Contains("WHERE [r].[Id] = N'retailer-price-collection' AND [r].[OwnerId] =", StringComparison.Ordinal);
+
+    private static bool IsInvoiceExtractionRecoveryUpdate(string message) =>
+        message.Contains("UPDATE [i]", StringComparison.Ordinal)
+        && message.Contains("SET [i].[ExtractionStatus] = CASE", StringComparison.Ordinal)
+        && message.Contains("[i].[ExtractionLeaseExpiresAt] = NULL", StringComparison.Ordinal)
+        && message.Contains("FROM [Invoices] AS [i]", StringComparison.Ordinal)
+        && message.Contains("[i].[ExtractionLeaseExpiresAt] <= @now", StringComparison.Ordinal);
+
+    private sealed class BackgroundWorkerConsoleLoggerProvider(
         ConsoleLoggerProvider inner) : ILoggerProvider, ISupportExternalScope
     {
         public ILogger CreateLogger(string categoryName) =>
-            new RetailerPriceCollectionPollingConsoleLogger(inner.CreateLogger(categoryName), categoryName);
+            new BackgroundWorkerConsoleLogger(inner.CreateLogger(categoryName), categoryName);
 
         public void Dispose() => inner.Dispose();
 
         public void SetScopeProvider(IExternalScopeProvider scopeProvider) =>
             inner.SetScopeProvider(scopeProvider);
 
-        private sealed class RetailerPriceCollectionPollingConsoleLogger(
+        private sealed class BackgroundWorkerConsoleLogger(
             ILogger inner,
             string categoryName) : ILogger
         {
@@ -68,7 +85,11 @@ internal static class RetailerPriceCollectionPollingConsoleLoggingExtensions
                     if (message.Contains(LeadershipCheckTag, StringComparison.Ordinal)
                         || message.Contains(NextItemProbeTag, StringComparison.Ordinal)
                         || message.Contains(LeadershipRenewalTag, StringComparison.Ordinal)
-                        || message.Contains(LeadershipReleaseTag, StringComparison.Ordinal))
+                        || message.Contains(LeadershipReleaseTag, StringComparison.Ordinal)
+                        || message.Contains(InsuranceCleanupPollTag, StringComparison.Ordinal)
+                        || message.Contains(InvoiceExtractionPollTag, StringComparison.Ordinal)
+                        || IsRetailerLeaseUpdate(message)
+                        || IsInvoiceExtractionRecoveryUpdate(message))
                     {
                         return;
                     }

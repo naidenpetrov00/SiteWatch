@@ -32,7 +32,8 @@ public class Persons : EndpointGroupBase
             .Produces<PagedResult<RetailerListingDto>>()
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound);
-        dashboardGroup.MapGet("/persons/search", SearchDashboardPersons);
+        dashboardGroup.MapGet("/persons/search", SearchDashboardPersons)
+            .WithSummary("Search Persons by name or tax identifier, or find exact EIK matches");
         dashboardGroup.MapGet("/persons/companies/search", SearchCompanyPersons)
             .WithName("SearchCompanyPersons")
             .WithSummary("Search existing company Persons for legal-entity selection");
@@ -81,10 +82,11 @@ public class Persons : EndpointGroupBase
 
     private static async Task<Ok<List<PersonLookupDto>>> SearchDashboardPersons(
         IMediator mediator,
-        [AsParameters] PersonSearchQuery query
+        [AsParameters] PersonSearchQuery query,
+        CancellationToken cancellationToken
     )
     {
-        var persons = await mediator.Send(query);
+        var persons = await mediator.Send(query, cancellationToken);
         return TypedResults.Ok(persons);
     }
 

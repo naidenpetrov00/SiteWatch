@@ -37,6 +37,12 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
+@media (max-width: 60rem) {
+  .invoices-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 48rem) {
   .invoices-page__header {
     flex-direction: column;
@@ -46,4 +52,19 @@
   .invoices-page__actions {
     align-items: flex-start;
   }
+}
+.invoices-page__approval {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  color: var(--sw-success);
+  background: var(--sw-success-container);
+  border-radius: 0.625rem;
+}
+
+.invoices-page__approval p {
+  margin: 0;
 }

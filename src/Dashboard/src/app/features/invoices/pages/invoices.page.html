@@ -17,19 +17,38 @@
     </div>
   </header>
 
-  <app-data-table
-    tableEyebrow="Invoices"
-    tableLabel="Manage Invoices"
-    emptyMessage="No invoices available yet."
-    filterApplyMode="search"
-    [rows]="invoices()"
-    [errorRowPredicate]="isIncompleteInvoice"
-    [filteredRowsTotal]="invoicesFilteredCount()"
-    [overallRowsTotal]="invoicesTotalCount()"
-    [columns]="columns"
-    [pageSize]="pageSize"
-    [pageSizeOptions]="pageSizeOptions"
-    (tableStateChange)="onTableStateChange($event)"
-    (cellButtonClicked)="onCellButtonClicked($event)"
-  />
+  <mat-tab-group [selectedIndex]="selectedTab()" (selectedIndexChange)="selectedTab.set($event)"
+    [preserveContent]="true" aria-label="Invoice lists">
+    <mat-tab label="Invoices">
+      @if (focusedInvoice()) {
+        <div class="invoices-page__approval">
+          <p role="status">{{ justApproved() ? 'Invoice approved.' : 'Showing the selected invoice.' }}</p>
+          <button mat-button type="button" (click)="showAllInvoices()">Show all invoices</button>
+        </div>
+      }
+      <app-data-table
+        #invoiceTable
+        tableEyebrow="Invoices"
+        tableLabel="Manage Invoices"
+        emptyMessage="No invoices available yet."
+        filterApplyMode="search"
+        [rows]="invoices()"
+        [errorRowPredicate]="isIncompleteInvoice"
+        [filteredRowsTotal]="invoicesFilteredCount()"
+        [overallRowsTotal]="invoicesTotalCount()"
+        [columns]="columns"
+        [rowActions]="rowActions"
+        [pageSize]="pageSize"
+        [pageSizeOptions]="pageSizeOptions"
+        (tableStateChange)="onTableStateChange($event)"
+        (cellButtonClicked)="onCellButtonClicked($event)"
+        (rowActionClicked)="onRowActionClicked($event)"
+      />
+    </mat-tab>
+    <mat-tab label="For Review">
+      <ng-template matTabContent>
+        <app-invoice-review-table [active]="selectedTab() === 1" [uploadRevision]="draftUploadRevision()" />
+      </ng-template>
+    </mat-tab>
+  </mat-tab-group>
 </main>

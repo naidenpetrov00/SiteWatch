@@ -66,6 +66,21 @@ sudo docker compose \
 `--env-file` supplies production configuration without committing it to Git.
 `--file` selects the production Compose definition instead of the local one.
 
+## Invoice draft extraction
+
+Apply the invoice extraction migration before deploying the updated API. To enable
+extraction, set `INVOICE_EXTRACTION_ENABLED=true` and `OPENAI_API_KEY` in the local
+production secret file `.env.production`, then recreate the API service. Compose
+passes both settings to the API service. The OpenAI project needs billing and
+access to `gpt-6.2-sol`.
+
+For local development, set `InvoiceExtraction__Enabled=true` and `OPENAI_API_KEY`
+in `src/Api/.env` when launching from `src/Api`, or in the backend process environment.
+Only drafts submitted while extraction is enabled are queued. If the key is
+missing while extraction is enabled, new work waits in the queue until the API
+starts with a key. An administrator can retry a failed extraction at
+`POST /invoices/drafts/{invoiceId}/extraction/retry`.
+
 ## Validate the production configuration
 
 ```bash

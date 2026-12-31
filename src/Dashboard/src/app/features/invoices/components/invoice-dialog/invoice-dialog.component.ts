@@ -45,6 +45,12 @@ import {
   formatInvoiceAmount,
   parseInvoiceDecimal
 } from '../../utils/invoice-calculations';
+import {
+  invoicePaymentClockTime, toInvoiceDocumentDate, toInvoiceDocumentPaymentTime, toInvoiceLocalCalendarDate
+} from '../../utils/invoice-document-dates';
+import {
+  createInvoiceAmountControls, invoiceAmountsEqual, invoiceReviewAmountDifferences, normalizeInvoiceAmounts
+} from '../../utils/invoice-draft-review.form';
 import { deriveInvoiceSupplierDetails } from '../../utils/invoice-supplier-details';
 import {
   ADD_INVOICE_VALIDATION_LIMITS,
@@ -85,6 +91,7 @@ export class InvoiceDialogComponent {
   private readonly dashboardInvoicesService = inject(DashboardInvoicesService);
   private readonly dashboardPersonsService = inject(DashboardPersonsService);
   private readonly dashboardSitesService = inject(DashboardSitesService);
+  private readonly storedPaymentMethod = this.invoice.paymentMethod;
 
   private supplierSearchRevision = 0;
   private supplierDetailsRevision = 0;
@@ -98,12 +105,19 @@ export class InvoiceDialogComponent {
     : 'Complete the missing invoice details.';
   readonly submitLabel = this.invoice.isComplete ? 'Save' : 'Complete Invoice';
   readonly validationLimits = ADD_INVOICE_VALIDATION_LIMITS;
-  readonly paymentMethodOptions = PAYMENT_METHOD_OPTIONS;
+  readonly paymentMethodOptions = this.storedPaymentMethod
+    && !PAYMENT_METHOD_OPTIONS.some((method) => method === this.storedPaymentMethod)
+    ? [...PAYMENT_METHOD_OPTIONS, this.storedPaymentMethod]
+    : PAYMENT_METHOD_OPTIONS;
   readonly sitePaymentDirections = SITE_PAYMENT_DIRECTIONS;
+  readonly hasReviewedDocument = this.invoice.hasReviewedDocument === true;
+  readonly documentSupplierName = this.invoice.supplierDisplayLabel;
+  readonly documentTaxIdentifier = this.invoice.taxIdentifier;
+  readonly documentVatNumber = this.invoice.supplierVatNumber;
   readonly supplierDetailsReady = signal(this.invoice.supplierId !== null);
   readonly supplierSearchResults = signal<readonly DashboardPersonLookup[]>([]);
   readonly supplierSearchControl = this.formBuilder.control<string | DashboardPersonLookup | null>(
-    this.invoice.supplierDisplayLabel ?? ''
+    this.invoice.registeredSupplierDisplayLabel ?? this.invoice.supplierDisplayLabel ?? ''
   );
   readonly invoiceTotalIncludingVat = signal<number | null>(
     this.invoice.totalValueIncludingVat
@@ -115,6 +129,15 @@ export class InvoiceDialogComponent {
   readonly siteSearchResults = signal<readonly DashboardSiteLookup[]>([]);
   readonly saveError = signal<string | null>(null);
   readonly invoiceForm = this.createInvoiceForm();
+  private readonly storedAmounts = this.invoice.reviewedAmounts ?? {
+    totalValueExcludingVat: this.invoice.totalValueExcludingVat?.toString() ?? null,
+    vatRate: this.invoice.vatRate?.toString() ?? null,
+    vat: this.invoice.vat?.toString() ?? null,
+    totalValueIncludingVat: this.invoice.totalValueIncludingVat?.toString() ?? null
+  };
+  readonly reviewedAmountForm = this.formBuilder.group(createInvoiceAmountControls(this.formBuilder, this.storedAmounts));
+  readonly confirmReviewedAmounts = this.formBuilder.nonNullable.control(false);
+  readonly reviewedAmountsNeedConfirmation = signal(false);
   readonly isSaving = () => this.dashboardInvoicesService.updateInvoiceMutation.isPending();
   readonly formatInvoiceSupplierOptionLabel = formatDashboardPersonLookupLabel;
   readonly formatInvoiceSupplierOptionSubtitle = formatDashboardPersonLookupSubtitle;
@@ -127,14 +150,17 @@ export class InvoiceDialogComponent {
   ): string => typeof value === 'string' ? value : value ? `#${value.numberId} ${value.name}` : '';
 
   constructor() {
-    const totalValueControl = this.invoiceForm.controls.totalValue;
-    const vatRateControl = this.invoiceForm.controls.vatRate;
-    merge(
-      totalValueControl.valueChanges.pipe(startWith(totalValueControl.value)),
-      vatRateControl.valueChanges.pipe(startWith(vatRateControl.value))
-    )
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.updateCalculatedAmounts());
+    if (this.hasReviewedDocument) {
+      this.reviewedAmountForm.valueChanges
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.updateReviewedAmounts());
+    } else {
+      const { totalValue, vatRate } = this.invoiceForm.controls;
+      merge(totalValue.valueChanges, vatRate.valueChanges)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.updateCalculatedAmounts());
+      this.updateCalculatedAmounts();
+    }
 
     this.supplierSearchControl.valueChanges
       .pipe(debounceTime(250), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
@@ -154,7 +180,6 @@ export class InvoiceDialogComponent {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe(() => this.updateSiteAllocationSummary());
-    this.updateCalculatedAmounts();
   }
 
   onSupplierSelected(event: MatAutocompleteSelectedEvent): void {
@@ -163,6 +188,12 @@ export class InvoiceDialogComponent {
     this.supplierSearchResults.set([]);
     this.supplierSearchControl.markAsTouched();
     this.invoiceForm.controls.supplierId.setValue(supplier.id, { emitEvent: false });
+    if (this.hasReviewedDocument) {
+      this.clearSupplierSearchErrors();
+      this.supplierDetailsReady.set(true);
+      this.saveError.set(null);
+      return;
+    }
     void this.loadSupplierDetails(supplier.id);
   }
 
@@ -190,23 +221,49 @@ export class InvoiceDialogComponent {
   }
 
   async saveInvoice(): Promise<void> {
-    if (this.invoiceForm.invalid || !this.supplierDetailsReady()) {
+    if (this.invoiceForm.invalid || !this.supplierDetailsReady()
+      || (this.hasReviewedDocument && this.reviewedAmountForm.invalid)) {
       this.invoiceForm.markAllAsTouched();
       this.supplierSearchControl.markAsTouched();
+      this.reviewedAmountForm.markAllAsTouched();
       return;
     }
 
     this.saveError.set(null);
+    const request = toCreateDashboardInvoiceRequest(this.invoiceForm);
+    const paymentClockTime = this.invoiceForm.controls.paymentTime.value;
+    if (this.hasReviewedDocument && paymentClockTime && !request.paymentDate) {
+      this.saveError.set('Enter a payment date when you provide a payment time.');
+      return;
+    }
+    if (this.reviewedAmountsNeedConfirmation() && !this.confirmReviewedAmounts.value) {
+      this.saveError.set('Confirm the amounts from the original document before saving.');
+      return;
+    }
+
+    const reviewedDetails = this.hasReviewedDocument ? {
+      date: toInvoiceDocumentDate(request.date, this.invoice.date) ?? request.date,
+      paymentTerm: toInvoiceDocumentDate(request.paymentTerm, this.invoice.paymentTerm) ?? request.paymentTerm,
+      paymentDate: toInvoiceDocumentDate(request.paymentDate) ?? undefined,
+      paymentTime: toInvoiceDocumentPaymentTime(request.paymentDate, paymentClockTime) ?? undefined,
+      reviewedAmounts: {
+        ...normalizeInvoiceAmounts(this.reviewedAmountForm.getRawValue()),
+        confirmAmountMismatch: this.confirmReviewedAmounts.value
+      }
+    } : undefined;
+
     try {
       await this.dashboardInvoicesService.updateInvoice({
         invoiceId: this.invoice.id,
-        ...toCreateDashboardInvoiceRequest(this.invoiceForm)
+        ...request,
+        ...reviewedDetails
       });
       this.dialogRef.close(true);
     } catch (error) {
       this.saveError.set(
         this.getSupplierValidationMessage(error)
         ?? getInvoiceSiteAllocationErrorMessage(error)
+        ?? this.getAmountValidationMessage(error)
         ?? 'Unable to save the invoice.'
       );
     }
@@ -301,7 +358,9 @@ export class InvoiceDialogComponent {
 
   private clearSelectedSupplier(): void {
     this.invoiceForm.controls.supplierId.setValue('', { emitEvent: false });
-    this.clearSupplierDetails();
+    if (!this.hasReviewedDocument) {
+      this.clearSupplierDetails();
+    }
     this.supplierDetailsReady.set(false);
   }
 
@@ -375,13 +434,25 @@ export class InvoiceDialogComponent {
       return;
     }
 
-    const amounts = calculateInvoiceAmounts(totalValue, vatRate);
-    this.invoiceForm.controls.vatAmount.setValue(formatInvoiceAmount(amounts.vatAmount), { emitEvent: false });
+    const { vatAmount, totalValueIncludingVat } = calculateInvoiceAmounts(totalValue, vatRate);
+    this.invoiceForm.controls.vatAmount.setValue(formatInvoiceAmount(vatAmount), { emitEvent: false });
     this.invoiceForm.controls.totalValueIncludingVat.setValue(
-      formatInvoiceAmount(amounts.totalValueIncludingVat),
+      formatInvoiceAmount(totalValueIncludingVat),
       { emitEvent: false }
     );
-    this.invoiceTotalIncludingVat.set(amounts.totalValueIncludingVat);
+    this.invoiceTotalIncludingVat.set(totalValueIncludingVat);
+    this.invoiceForm.controls.siteAllocations.updateValueAndValidity();
+  }
+
+  private updateReviewedAmounts(): void {
+    const amounts = normalizeInvoiceAmounts(this.reviewedAmountForm.getRawValue());
+    const { totalValueExcludingVat, vat, totalValueIncludingVat, vatRate } = amounts;
+    const differences = invoiceReviewAmountDifferences(totalValueExcludingVat, vat, totalValueIncludingVat, vatRate);
+    this.reviewedAmountsNeedConfirmation.set(
+      !invoiceAmountsEqual(this.storedAmounts, amounts) && (differences.vat || differences.total)
+    );
+    this.confirmReviewedAmounts.setValue(false);
+    this.invoiceTotalIncludingVat.set(parseInvoiceDecimal(totalValueIncludingVat));
     this.invoiceForm.controls.siteAllocations.updateValueAndValidity();
   }
 
@@ -397,9 +468,18 @@ export class InvoiceDialogComponent {
     return details?.find((detail) => detail.field?.toLowerCase() === 'supplierid')?.message ?? null;
   }
 
+  private getAmountValidationMessage(error: unknown): string | null {
+    if (!(error instanceof HttpErrorResponse)) return null;
+    const details = error.error?.details as readonly { field?: string; message?: string }[] | undefined;
+    return details?.find((detail) => {
+      const field = detail.field?.toLowerCase();
+      return field === 'confirmamountmismatch' || field?.startsWith('reviewedamounts');
+    })?.message ?? null;
+  }
+
   private createInvoiceForm(): AddInvoiceDialogFormGroup {
     const total = this.invoice.totalValueExcludingVat;
-    const vatRate = this.invoice.vatRate ?? 20;
+    const vatRate = this.hasReviewedDocument ? this.invoice.vatRate : this.invoice.vatRate ?? 20;
 
     return this.formBuilder.nonNullable.group({
       supplierId: this.formBuilder.nonNullable.control(this.invoice.supplierId ?? '', {
@@ -408,30 +488,33 @@ export class InvoiceDialogComponent {
       invoiceNumber: this.formBuilder.nonNullable.control(this.invoice.invoiceNumber ?? '', {
         validators: [Validators.required, Validators.maxLength(this.validationLimits.invoiceNumber)]
       }),
-      date: this.formBuilder.control<Date | null>(this.toDate(this.invoice.date), {
+      date: this.formBuilder.control<Date | null>(toInvoiceLocalCalendarDate(this.invoice.date), {
         validators: [Validators.required]
       }),
       address: this.formBuilder.nonNullable.control({ value: this.invoice.address ?? '', disabled: true }),
       email: this.formBuilder.nonNullable.control({ value: this.invoice.email ?? '', disabled: true }),
       phoneNumber: this.formBuilder.nonNullable.control({ value: this.invoice.phoneNumber ?? '', disabled: true }),
       contactPerson: this.formBuilder.nonNullable.control({ value: this.invoice.contactPerson ?? '', disabled: true }),
-      iban: this.formBuilder.nonNullable.control({ value: '', disabled: true }),
-      paymentTerm: this.formBuilder.control<Date | null>(this.toDate(this.invoice.paymentTerm), {
+      iban: this.formBuilder.nonNullable.control({ value: this.invoice.iban ?? '', disabled: true }),
+      paymentTerm: this.formBuilder.control<Date | null>(toInvoiceLocalCalendarDate(this.invoice.paymentTerm), {
         validators: [Validators.required]
       }),
-      totalValue: this.formBuilder.control<number | null>(total, {
+      totalValue: this.formBuilder.control<number | null>({ value: total, disabled: this.hasReviewedDocument }, {
         validators: [Validators.required, decimalValidator(), positiveDecimalValidator()]
       }),
-      vatRate: this.formBuilder.control<number | null>(vatRate, {
-        validators: [Validators.required, Validators.min(0), Validators.max(100)]
+      vatRate: this.formBuilder.control<number | null>({ value: vatRate, disabled: this.hasReviewedDocument }, {
+        validators: vatRate === null
+          ? [Validators.min(0), Validators.max(100)]
+          : [Validators.required, Validators.min(0), Validators.max(100)]
       }),
       vatAmount: this.formBuilder.nonNullable.control({ value: '', disabled: true }),
       totalValueIncludingVat: this.formBuilder.nonNullable.control({ value: '', disabled: true }),
-      paymentDate: this.formBuilder.control<Date | null>(this.toDate(this.invoice.paymentDate)),
-      paymentTime: this.formBuilder.nonNullable.control(this.toTime(this.invoice.paymentTime), {
+      paymentDate: this.formBuilder.control<Date | null>(toInvoiceLocalCalendarDate(this.invoice.paymentDate)),
+      paymentTime: this.formBuilder.nonNullable.control(this.hasReviewedDocument
+        ? invoicePaymentClockTime(this.invoice.paymentTime) : this.toTime(this.invoice.paymentTime), {
         validators: [timeValidator()]
       }),
-      paymentMethod: this.formBuilder.nonNullable.control(this.invoice.paymentMethod ?? '', {
+      paymentMethod: this.formBuilder.nonNullable.control(this.storedPaymentMethod ?? '', {
         validators: [Validators.required]
       }),
       siteAllocations: createInvoiceSiteAllocationsFormArray(
@@ -441,12 +524,6 @@ export class InvoiceDialogComponent {
         )
       )
     });
-  }
-
-  private toDate(value: string | null): Date | null {
-    if (!value) return null;
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
   }
 
   private toTime(value: string | null): string {

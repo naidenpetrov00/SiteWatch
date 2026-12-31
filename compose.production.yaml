@@ -124,7 +124,10 @@ services:
         condition: service_healthy
       azurite:
         condition: service_healthy
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      InvoiceExtraction__Enabled: ${INVOICE_EXTRACTION_ENABLED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - ${SITEWATCH_DATA_ROOT:?Set SITEWATCH_DATA_ROOT in .env.production}/data-protection:/var/lib/sitewatch/data-protection
     networks:

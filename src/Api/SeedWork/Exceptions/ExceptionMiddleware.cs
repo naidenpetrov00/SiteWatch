@@ -13,6 +13,7 @@ using Application.Offers;
 using Application.Proposals;
 using Application.Assets;
 using Application.Insurance;
+using Application.Invoices.Commands;
 using Application.WorkPlans;
 using Ardalis.GuardClauses;
 using Application.SeedWork.Exceptions;
@@ -60,6 +61,17 @@ internal sealed class ExceptionMiddleware(
                 title: "Invalid supplement request",
                 instance: context.Request.Path.Value).ExecuteAsync(context);
         }
+        catch (BadHttpRequestException ex)
+            when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Invoices.InvoiceIntakeUploadMetadata>() is not null)
+        {
+            var status = ex.InnerException is BadHttpRequestException inner ? inner.StatusCode : ex.StatusCode;
+            await Results.Problem(
+                statusCode: status,
+                title: status == StatusCodes.Status413PayloadTooLarge
+                    ? "The invoice upload exceeds 20 MB."
+                    : "Invalid invoice upload.",
+                instance: context.Request.Path.Value).ExecuteAsync(context);
+        }
         catch (ValidationException ex)
             when (context.GetEndpoint()?.Metadata.GetMetadata<Api.Endpoints.Supplements.ValidationMetadata>() is not null)
         {
@@ -98,6 +110,14 @@ internal sealed class ExceptionMiddleware(
                 data = ex.Data,
             };
             await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+        }
+        catch (InvoiceDraftSubmissionConflictException ex)
+        {
+            await Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Invoice submission conflict",
+                detail: ex.Message,
+                instance: context.Request.Path.Value).ExecuteAsync(context);
         }
         catch (AssetInvalidTransitionException ex)
         {

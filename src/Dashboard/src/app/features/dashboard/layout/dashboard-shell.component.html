@@ -2,19 +2,23 @@
   <mat-toolbar class="dashboard-shell__toolbar" color="primary">
     <a class="dashboard-shell__brand" [routerLink]="insuranceOnly() ? '/insurance' : '/'" aria-label="SiteWatch dashboard home">
       <span class="dashboard-shell__brand-mark">SW</span>
-      <span class="dashboard-shell__brand-text">SiteWatch Dashboard</span>
+      <span class="dashboard-shell__brand-text">SiteWatch<span class="dashboard-shell__brand-suffix">&ngsp;Dashboard</span></span>
     </a>
 
-    <nav class="dashboard-shell__nav" aria-label="Dashboard navigation" cdkMenuBar>
+    <nav
+      class="dashboard-shell__nav"
+      aria-label="Dashboard navigation"
+      cdkMenuBar
+    >
       @if (insuranceOnly()) {
         <a cdkMenuItem mat-button class="dashboard-shell__nav-button"
-          routerLink="/insurance" routerLinkActive="dashboard-shell__nav-button--active">
-          Insurance
+          [routerLink]="insuranceLink.path" routerLinkActive="dashboard-shell__nav-button--active">
+          {{ insuranceLink.label }}
         </a>
         @if (isWorker()) {
           <a cdkMenuItem mat-button class="dashboard-shell__nav-button"
-            routerLink="/my-work-plans" routerLinkActive="dashboard-shell__nav-button--active">
-            My Work Plans
+            [routerLink]="workPlansLink.path" routerLinkActive="dashboard-shell__nav-button--active">
+            {{ workPlansLink.label }}
           </a>
         }
       } @else {
@@ -27,7 +31,7 @@
         aria-label="Invoice management menu"
         [cdkMenuTriggerFor]="invoiceMenu"
       >
-        <span class="dashboard-shell__nav-label">Invoice Management</span>
+        <span class="dashboard-shell__nav-label">{{ invoiceNavigation.label }}</span>
         <mat-icon>expand_more</mat-icon>
       </button>
       <button
@@ -39,7 +43,7 @@
         aria-label="Sites management menu"
         [cdkMenuTriggerFor]="sitesMenu"
       >
-        <span class="dashboard-shell__nav-label">Sites Management</span>
+        <span class="dashboard-shell__nav-label">{{ sitesNavigation.label }}</span>
         <mat-icon>expand_more</mat-icon>
       </button>
       <span class="dashboard-shell__nav-spacer"></span>
@@ -52,7 +56,7 @@
         aria-label="Administration menu"
         [cdkMenuTriggerFor]="administrationMenu"
       >
-        <span class="dashboard-shell__nav-label">Administration</span>
+        <span class="dashboard-shell__nav-label">{{ administrationNavigation.label }}</span>
         <mat-icon>expand_more</mat-icon>
       </button>
       }
@@ -67,135 +71,122 @@
     >
       <mat-icon>person</mat-icon>
     </button>
+
+    <button
+      #navigationToggle
+      mat-icon-button
+      type="button"
+      class="dashboard-shell__nav-toggle"
+      aria-label="Navigation"
+      aria-haspopup="dialog"
+      aria-controls="dashboard-mobile-navigation"
+      [attr.aria-expanded]="mobileNavigationOpen()"
+      (click)="openMobileNavigation(mobileNavigation)"
+    >
+      <mat-icon aria-hidden="true">menu</mat-icon>
+    </button>
   </mat-toolbar>
+
+  <dialog
+    #mobileNavigation
+    id="dashboard-mobile-navigation"
+    class="dashboard-shell__mobile-navigation"
+    aria-labelledby="dashboard-mobile-navigation-title"
+    (close)="onMobileNavigationClosed(mobileNavigation)"
+    (window:resize)="closeMobileNavigationOnResize(mobileNavigation)"
+    (click)="$event.target === mobileNavigation ? mobileNavigation.close() : undefined"
+  >
+    <header class="dashboard-shell__drawer-header">
+      <h2 id="dashboard-mobile-navigation-title">Navigation</h2>
+      <button
+        mat-icon-button
+        type="button"
+        aria-label="Close navigation"
+        autofocus
+        (click)="mobileNavigation.close()"
+      >
+        <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
+    </header>
+    <nav class="dashboard-shell__drawer-nav" aria-label="Dashboard navigation">
+      @for (group of mobileNavigationGroups(); track group.label) {
+        <div class="dashboard-shell__drawer-group">
+          @if (group.label) {
+            <h3>{{ group.label }}</h3>
+          }
+          <ul>
+            @for (link of group.links; track link.path) {
+              <li>
+                <a
+                  class="dashboard-shell__drawer-link"
+                  [class.dashboard-shell__drawer-link--featured]="link.icon"
+                  [routerLink]="link.path"
+                  [routerLinkActiveOptions]="{ exact: link.exact ?? false }"
+                  routerLinkActive="dashboard-shell__drawer-link--active"
+                  ariaCurrentWhenActive="page"
+                  (click)="onMobileNavigationLink($event, mobileNavigation)"
+                >
+                  @if (link.icon) {
+                    <mat-icon aria-hidden="true">{{ link.icon }}</mat-icon>
+                  }
+                  {{ link.label }}
+                  @if (link.icon) {
+                    <mat-icon class="dashboard-shell__drawer-arrow" aria-hidden="true">chevron_right</mat-icon>
+                  }
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </nav>
+  </dialog>
 
   <ng-template #invoiceMenu>
     <div class="dashboard-shell__menu-panel" cdkMenu>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/invoices"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Invoices
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/scan-invoice"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Scan Invoice
-      </a>
+      @for (link of invoiceNavigation.links; track link.path) {
+        <a
+          cdkMenuItem
+          class="dashboard-shell__menu-item"
+          [routerLink]="link.path"
+          routerLinkActive="dashboard-shell__menu-item--active"
+          [routerLinkActiveOptions]="{ exact: link.exact ?? false }"
+        >
+          {{ link.label }}
+        </a>
+      }
     </div>
   </ng-template>
 
   <ng-template #sitesMenu>
     <div class="dashboard-shell__menu-panel" cdkMenu>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-sites"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Sites
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-issues"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Issues
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/insurance"
-        routerLinkActive="dashboard-shell__menu-item--active"
-      >
-        Insurance
-      </a>
+      @for (link of sitesNavigation.links; track link.path) {
+        <a
+          cdkMenuItem
+          class="dashboard-shell__menu-item"
+          [routerLink]="link.path"
+          routerLinkActive="dashboard-shell__menu-item--active"
+          [routerLinkActiveOptions]="{ exact: link.exact ?? false }"
+        >
+          {{ link.label }}
+        </a>
+      }
     </div>
   </ng-template>
 
   <ng-template #administrationMenu>
     <div class="dashboard-shell__menu-panel" cdkMenu>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/asset-tracking"
-        routerLinkActive="dashboard-shell__menu-item--active"
-      >
-        Asset Tracking
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-users"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Users
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-persons"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Persons
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/territorial-structure"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Territorial Structure
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-products"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Products
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-retailers"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Retailers
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-activities"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Activities
-      </a>
-      <a
-        cdkMenuItem
-        class="dashboard-shell__menu-item"
-        routerLink="/manage-cameras"
-        routerLinkActive="dashboard-shell__menu-item--active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Manage Cameras
-      </a>
+      @for (link of administrationNavigation.links; track link.path) {
+        <a
+          cdkMenuItem
+          class="dashboard-shell__menu-item"
+          [routerLink]="link.path"
+          routerLinkActive="dashboard-shell__menu-item--active"
+          [routerLinkActiveOptions]="{ exact: link.exact ?? false }"
+        >
+          {{ link.label }}
+        </a>
+      }
     </div>
   </ng-template>
 
@@ -229,6 +220,6 @@
   </ng-template>
 
   <div class="dashboard-shell__content">
-    <router-outlet />
+    <router-outlet (activate)="mobileNavigation.open ? mobileNavigation.close() : undefined" />
   </div>
 </div>

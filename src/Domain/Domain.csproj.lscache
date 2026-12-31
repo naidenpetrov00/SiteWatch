@@ -72,6 +72,8 @@ Entities/
  Category.cs
  District.cs
  Invoice.cs
+ InvoiceDraftData.cs
+ InvoiceLine.cs
  Issue.cs
  IssueAttachment.cs
  Municipality.cs
@@ -135,6 +137,7 @@ SeedWork/
   FileDocumentType.cs
   InsuranceCoverage.cs
   InsuranceRequestStatus.cs
+  InvoiceExtractionStatus.cs
   InvoiceStatus.cs
   IssueAttachmentKind.cs
   IssueStatus.cs

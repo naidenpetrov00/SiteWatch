@@ -41,6 +41,12 @@ export const routes: Routes = [
           import('./features/home/pages/home.page').then((m) => m.HomePage)
       },
       {
+        path: 'invoices/drafts/:invoiceId/review',
+        title: 'Review Invoice',
+        loadComponent: () =>
+          import('./features/invoices/pages/invoice-draft-review.page').then((m) => m.InvoiceDraftReviewPage)
+      },
+      {
         path: 'invoices',
         title: 'Invoices',
         loadComponent: () =>
@@ -50,11 +56,8 @@ export const routes: Routes = [
       },
       {
         path: 'scan-invoice',
-        title: 'Scan Invoice',
-        loadComponent: () =>
-          import('./features/invoices/pages/scan-invoice.page').then(
-            (m) => m.ScanInvoicePage
-          )
+        pathMatch: 'full',
+        redirectTo: 'invoices'
       },
       {
         path: 'manage-sites',

@@ -36,3 +36,24 @@ mat-option.sw-picker-message--error {
 mat-option.sw-picker-message[aria-disabled='true'] .mdc-list-item__primary-text {
   opacity: 1;
 }
+
+/* Keep the Material paginator controls within the shared table on narrow screens. */
+@media (max-width: 60rem) {
+  .data-table__paginator .mat-mdc-paginator-container {
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 30rem) {
+  .data-table__paginator .mat-mdc-paginator-range-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-inline-size: 100%;
+  }
+
+  .data-table__paginator .mat-mdc-paginator-range-label {
+    flex-basis: 100%;
+    margin-inline: 0;
+    text-align: end;
+  }
+}

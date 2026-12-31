@@ -13,6 +13,8 @@ public sealed class InsuranceDocumentCleanupWorker(
     ILogger<InsuranceDocumentCleanupWorker> logger) : BackgroundService
 {
     private const int BatchSize = 32;
+    private const string PendingBlobIdsPollTag =
+        "SiteWatch.InsuranceDocumentCleanup.Polling.PendingBlobIds";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
@@ -42,6 +44,7 @@ public sealed class InsuranceDocumentCleanupWorker(
         var storage = scope.ServiceProvider.GetRequiredService<IInsuranceDocumentStorage>();
         var now = clock.GetUtcNow();
         var pendingBlobIds = await dbContext.InsuranceDocumentCleanups
+            .TagWith(PendingBlobIdsPollTag)
             .Where(cleanup => cleanup.NextAttemptAt <= now)
             .OrderBy(cleanup => cleanup.NextAttemptAt)
             .ThenBy(cleanup => cleanup.BlobId)

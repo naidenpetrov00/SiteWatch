@@ -1,0 +1,105 @@
+<h2 mat-dialog-title class="intake-title">Add Invoice</h2>
+<mat-dialog-content class="intake-content">
+  <input #pdfPicker type="file" accept="application/pdf,.pdf" hidden (change)="choosePdf(pdfPicker)" />
+  <input #photoPicker type="file" accept="image/*,.heic,.heif" multiple hidden (change)="addPhotos(photoPicker)" />
+  <input #cameraPicker type="file" accept="image/*" capture="environment" hidden (change)="addPhotos(cameraPicker)" />
+
+  <div class="intake-sources" role="group" aria-label="Add invoice pages">
+    @if (!pdf()) {
+      <button class="intake-source intake-source--camera" type="button" [disabled]="pending()" (click)="cameraPicker.click()">
+        <mat-icon aria-hidden="true">photo_camera</mat-icon>
+        Take Photo
+      </button>
+      <button class="intake-source" type="button" [disabled]="pending()" (click)="photoPicker.click()">
+        <mat-icon aria-hidden="true">photo_library</mat-icon>
+        Choose Photos
+      </button>
+    }
+    @if (!photos().length) {
+      <button class="intake-source" type="button" [disabled]="pending()" (click)="pdfPicker.click()">
+        <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
+        {{ pdf() ? 'Replace PDF' : 'Choose PDF' }}
+      </button>
+    }
+  </div>
+
+  @if (pdf(); as selectedPdf) {
+    <div class="intake-file">
+      <mat-icon aria-hidden="true">description</mat-icon>
+      <span class="intake-filename" [title]="selectedPdf.name">{{ selectedPdf.name }}</span>
+      <button mat-icon-button type="button" class="intake-icon-action intake-icon-action--remove"
+        aria-label="Remove PDF" title="Remove PDF" [disabled]="pending()" (click)="removePdf()">
+        <mat-icon aria-hidden="true">delete_outline</mat-icon>
+      </button>
+    </div>
+  }
+
+  @if (photos().length) {
+    <section class="intake-pages">
+      <h3>Invoice pages</h3>
+      <p class="intake-order">The PDF will use this page order.</p>
+      <ol class="intake-photos" role="list">
+        @for (photo of photos(); track photo.id; let index = $index; let first = $first; let last = $last) {
+          <li class="intake-photo">
+            <div class="intake-photo__preview">
+              @if (photo.previewUrl; as previewUrl) {
+                <img [src]="previewUrl" alt="" (error)="previewFailed(photo)" />
+              } @else {
+                <mat-icon aria-hidden="true">{{ photo.previewState === 'loading' ? 'image' : 'broken_image' }}</mat-icon>
+              }
+            </div>
+
+            <div class="intake-photo__details">
+              <span class="intake-page-number">Page {{ index + 1 }}</span>
+              <span class="intake-filename" [title]="photo.file.name">{{ photo.file.name }}</span>
+              @if (photo.previewState === 'loading') {
+                <small class="intake-preview-status" role="status">Loading preview…</small>
+              } @else if (photo.previewState === 'error') {
+                <button mat-button type="button" class="intake-preview-retry" [disabled]="pending()"
+                  (click)="fetchPreview(photo)">Retry preview</button>
+              }
+            </div>
+
+            <div class="intake-photo__actions">
+              <button mat-icon-button type="button" class="intake-icon-action" title="Move up"
+                [disabled]="first || pending()" [attr.aria-label]="'Move page ' + (index + 1) + ' up'"
+                (click)="movePhoto(index, -1)">
+                <mat-icon aria-hidden="true">arrow_upward</mat-icon>
+              </button>
+              <button mat-icon-button type="button" class="intake-icon-action" title="Move down"
+                [disabled]="last || pending()" [attr.aria-label]="'Move page ' + (index + 1) + ' down'"
+                (click)="movePhoto(index, 1)">
+                <mat-icon aria-hidden="true">arrow_downward</mat-icon>
+              </button>
+              <button mat-icon-button type="button" class="intake-icon-action intake-icon-action--remove"
+                title="Remove page" [disabled]="pending()" [attr.aria-label]="'Remove page ' + (index + 1)"
+                (click)="removePhoto(photo)">
+                <mat-icon aria-hidden="true">delete_outline</mat-icon>
+              </button>
+            </div>
+          </li>
+        }
+      </ol>
+    </section>
+  }
+
+  @if (error()) {
+    <p class="intake-error" role="alert">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>{{ error() }}</span>
+    </p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions class="intake-footer">
+  <button mat-button type="button" class="intake-manual" [disabled]="pending()" [mat-dialog-close]="'manual'">
+    <mat-icon aria-hidden="true">edit</mat-icon>
+    Enter Manually
+  </button>
+  <div class="intake-submit">
+    <button mat-button type="button" [disabled]="pending()" mat-dialog-close>Cancel</button>
+    <button mat-flat-button type="button" [disabled]="!hasSelection() || pending()" (click)="submit()">
+      {{ pending() ? 'Submitting…' : 'Submit for Review' }}
+    </button>
+  </div>
+</mat-dialog-actions>

@@ -6,7 +6,7 @@ namespace Application.Invoices.Commands;
 public class InvoiceDetailsCommandValidator<TCommand> : AbstractValidator<TCommand>
     where TCommand : InvoiceDetailsCommand
 {
-    public InvoiceDetailsCommandValidator()
+    protected InvoiceDetailsCommandValidator(bool validateAllocationTotal = true, bool allowZeroTotal = false)
     {
         RuleFor(x => x.SupplierId).NotEmpty();
         RuleFor(x => x.InvoiceNumber)
@@ -20,8 +20,14 @@ public class InvoiceDetailsCommandValidator<TCommand> : AbstractValidator<TComma
             .NotEmpty()
             .Must(BeValidDateTimeOffset)
             .WithMessage("PaymentTerm must be a valid date.");
-        RuleFor(x => x.TotalValue)
-            .GreaterThan(0m);
+        if (allowZeroTotal)
+        {
+            RuleFor(x => x.TotalValue).GreaterThanOrEqualTo(0m);
+        }
+        else
+        {
+            RuleFor(x => x.TotalValue).GreaterThan(0m);
+        }
         RuleFor(x => x.VatRate)
             .InclusiveBetween(0m, 100m);
         RuleFor(x => x.PaymentMethod)
@@ -33,10 +39,13 @@ public class InvoiceDetailsCommandValidator<TCommand> : AbstractValidator<TComma
         RuleFor(x => x.SiteAllocations)
             .Must(InvoiceSiteAllocationValidation.HaveUniqueSites)
             .WithMessage("A site can only be allocated once per invoice.");
-        RuleFor(x => x)
-            .Must(HaveAllocationsWithinInvoiceTotal)
-            .WithName(nameof(CreateInvoiceCommand.SiteAllocations))
-            .WithMessage("The allocated total cannot exceed the invoice total including VAT.");
+        if (validateAllocationTotal)
+        {
+            RuleFor(x => x)
+                .Must(HaveAllocationsWithinInvoiceTotal)
+                .WithName(nameof(CreateInvoiceCommand.SiteAllocations))
+                .WithMessage("The allocated total cannot exceed the invoice total including VAT.");
+        }
 
         When(x => !string.IsNullOrWhiteSpace(x.PaymentDate), () =>
         {

@@ -85,13 +85,13 @@
     </div>
   }
 
-  <p id="data-table-scroll-hint" class="data-table__scroll-hint">
+  <p [id]="scrollHintId" class="data-table__scroll-hint">
     Scroll horizontally to view additional columns.
   </p>
   <div
     class="data-table__table-shell"
     tabindex="0"
-    aria-describedby="data-table-scroll-hint"
+    [attr.aria-describedby]="scrollHintId"
   >
     <table
       mat-table
@@ -155,6 +155,10 @@
               >
                 {{ renderCell(row, column) }}
               </a>
+            } @else if (column.cellType === 'status') {
+              <span class="data-table__status data-table__status--{{ column.statusTone?.(row) ?? 'neutral' }}">
+                {{ renderCell(row, column) }}
+              </span>
             } @else {
               {{ renderCell(row, column) }}
             }
@@ -197,20 +201,25 @@
     </table>
   </div>
 
-  <div class="data-table__footer">
-    @if (showExport()) {
-      <div class="data-table__footer-actions">
-        <app-action-button label="Export" (clicked)="onExportClick()"></app-action-button>
-      </div>
-    }
+  @if (showExport() || showPagination()) {
+    <div class="data-table__footer">
+      @if (showExport()) {
+        <div class="data-table__footer-actions">
+          <app-action-button label="Export" (clicked)="onExportClick()"></app-action-button>
+        </div>
+      }
 
-    <mat-paginator
-      [length]="filteredRowsCount()"
-      [pageIndex]="effectivePageIndex()"
-      [pageSize]="pageState().pageSize"
-      [pageSizeOptions]="pageSizeOptions()"
-      [showFirstLastButtons]="true"
-      (page)="onPageChange($event)"
-    ></mat-paginator>
-  </div>
+      @if (showPagination()) {
+        <mat-paginator
+          class="data-table__paginator"
+          [length]="filteredRowsCount()"
+          [pageIndex]="effectivePageIndex()"
+          [pageSize]="pageState().pageSize"
+          [pageSizeOptions]="pageSizeOptions()"
+          [showFirstLastButtons]="true"
+          (page)="onPageChange($event)"
+        ></mat-paginator>
+      }
+    </div>
+  }
 </section>

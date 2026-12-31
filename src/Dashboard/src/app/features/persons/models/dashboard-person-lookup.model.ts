@@ -5,4 +5,5 @@ export interface DashboardPersonLookup {
   middleName: string | null;
   lastName: string | null;
   companyName: string | null;
+  eik?: string | null;
 }
