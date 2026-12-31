@@ -11,6 +11,7 @@ namespace Application.Persons.Queries;
 public sealed record PersonSearchQuery : IRequest<List<PersonLookupDto>>
 {
     public string? SearchTerm { get; init; }
+    public string? ExactEik { get; init; }
 }
 
 public sealed class PersonSearchQueryHandler(IApplicationDbContext dbContext)
@@ -21,6 +22,23 @@ public sealed class PersonSearchQueryHandler(IApplicationDbContext dbContext)
         CancellationToken cancellationToken
     )
     {
+        if (request.ExactEik is not null)
+        {
+            var eik = NormalizeDigits(request.ExactEik);
+            if (eik.Length == 0)
+            {
+                return [];
+            }
+
+            var matches = await dbContext.Persons.AsNoTracking()
+                .Where(person => person.Eik == eik)
+                .OrderBy(person => person.SearchName)
+                .ThenBy(person => person.Id)
+                .ToListAsync(cancellationToken);
+
+            return matches.Select(PersonLookupDto.From).ToList();
+        }
+
         var normalizedSearchTerm = NormalizeSearchTerm(request.SearchTerm);
         var normalizedDigits = NormalizeDigits(request.SearchTerm);
 
@@ -61,6 +79,7 @@ public sealed class PersonSearchQueryValidator : AbstractValidator<PersonSearchQ
 {
     public PersonSearchQueryValidator()
     {
+        RuleFor(query => query.ExactEik).MaximumLength(200);
         RuleFor(query => query.SearchTerm)
             .MaximumLength(200)
             .WithMessage("SearchTerm must be at most 200 characters.");

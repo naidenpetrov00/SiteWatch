@@ -8,7 +8,18 @@ public interface IInvoiceService
 {
     Task<Guid> CreateAsync(CreateInvoiceCommand request, CancellationToken cancellationToken);
 
-    Task CreateIncompleteAsync(
+    Task CreateDraftAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    Task<PagedResult<InvoiceDraftSummary>> ListDraftsAsync(
+        ListInvoiceDraftsQuery request, CancellationToken cancellationToken);
+
+    Task<InvoiceDraftDetails> GetDraftAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    Task<bool> DraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    Task EnsureDraftExistsAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    Task CreateSiteDraftAsync(
         Guid invoiceId,
         Guid siteId,
         string userId,
@@ -24,6 +35,9 @@ public interface IInvoiceService
         DashboardInvoicesQuery request,
         CancellationToken cancellationToken
     );
+
+    Task<IReadOnlyList<DashboardInvoiceProduct>> GetDashboardInvoiceProductsAsync(
+        Guid invoiceId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SiteInvoiceDto>> GetSiteInvoicesAsync(
         Guid siteId,

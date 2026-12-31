@@ -103,6 +103,26 @@
   word-break: break-word;
 }
 
+.invoice-dialog__document-supplier {
+  margin-bottom: 1rem;
+}
+
+.invoice-dialog__reviewed-amounts,
+.invoice-dialog__amount-warning {
+  grid-column: 1 / -1;
+}
+
+.invoice-dialog__amount-warning {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--sw-warning);
+  background: var(--sw-warning-container);
+}
+
+.invoice-dialog__amount-warning p {
+  margin: 0 0 0.25rem;
+}
+
 .invoice-dialog__allocations {
   display: grid;
   gap: 0.75rem;

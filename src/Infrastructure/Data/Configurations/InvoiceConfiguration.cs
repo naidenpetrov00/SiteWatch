@@ -11,6 +11,7 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
     {
         builder.ToTable("Invoices");
         builder.Ignore(invoice => invoice.IsComplete);
+        builder.Ignore(invoice => invoice.HasReviewedDocument);
 
         builder.Property(invoice => invoice.NumberId)
             .ValueGeneratedOnAdd()
@@ -27,6 +28,11 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasSentinel(InvoiceStatus.Complete)
             .IsRequired();
 
+        builder.Property(invoice => invoice.ExtractionStatus)
+            .HasDefaultValue(InvoiceExtractionStatus.NotRequested);
+        builder.Property(invoice => invoice.ExtractionAttempts).HasDefaultValue(0);
+        builder.HasIndex(invoice => new { invoice.Status, invoice.ExtractionStatus, invoice.ExtractionNextAttemptAt });
+
         builder.Property(invoice => invoice.TaxIdentifier)
             .HasColumnName("Eik")
             .HasMaxLength(13)
@@ -35,6 +41,15 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(invoice => invoice.Address)
             .HasMaxLength(500)
             .IsRequired(false);
+
+        builder.Property(invoice => invoice.SupplierName).HasMaxLength(250);
+        builder.Property(invoice => invoice.SupplierVatNumber).HasMaxLength(32);
+        builder.Property(invoice => invoice.RecipientName).HasMaxLength(250);
+        builder.Property(invoice => invoice.RecipientAddress).HasMaxLength(500);
+        builder.Property(invoice => invoice.RecipientEik).HasMaxLength(13);
+        builder.Property(invoice => invoice.RecipientVatNumber).HasMaxLength(32);
+        builder.Property(invoice => invoice.Currency).HasMaxLength(3);
+        builder.Property(invoice => invoice.Iban).HasMaxLength(34);
 
         builder.Property(invoice => invoice.Email)
             .HasMaxLength(256)
@@ -85,5 +100,10 @@ public class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .WithMany()
             .HasForeignKey(invoice => invoice.SubmittedFromSiteId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(invoice => invoice.Lines)
+            .WithOne()
+            .HasForeignKey(line => line.InvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

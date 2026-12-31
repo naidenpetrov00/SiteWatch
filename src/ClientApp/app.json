@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ClientApp",
+    "name": "SiteWatch",
     "slug": "ClientApp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -16,7 +16,7 @@
       }
     },
     "android": {
-      "package": "com.naidenpetrov00.myapp",
+      "package": "bg.smartprojects.sitewatch",
       "permissions": ["CAMERA", "RECORD_AUDIO"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",

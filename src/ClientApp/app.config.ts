@@ -2,7 +2,7 @@ import "dotenv/config";
 
 export default {
   expo: {
-    name: "MyApp",
+    name: "SiteWatch",
     slug: "myapp",
     orientation: "portrait",
     userInterfaceStyle: "automatic",
@@ -29,7 +29,7 @@ export default {
       },
     },
     android: {
-      package: "com.naidenpetrov00.myapp",
+      package: "bg.smartprojects.sitewatch",
       permissions: ["CAMERA", "RECORD_AUDIO"],
     },
     plugins: [

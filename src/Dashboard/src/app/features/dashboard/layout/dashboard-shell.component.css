@@ -58,6 +58,10 @@
   min-width: 0;
 }
 
+.dashboard-shell__toolbar .dashboard-shell__nav-toggle {
+  display: none;
+}
+
 .dashboard-shell__nav-button {
   display: inline-flex;
   align-items: center;
@@ -193,24 +197,152 @@ button.dashboard-shell__menu-item {
   padding: 24px;
 }
 
-@media (max-width: 599px) {
-  .dashboard-shell__toolbar {
-    flex-wrap: wrap;
-    justify-content: space-between;
+.dashboard-shell__mobile-navigation {
+  position: fixed;
+  inset-block: 0;
+  inset-inline: auto 0;
+  box-sizing: border-box;
+  inline-size: min(24rem, calc(100% - 1.5rem));
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--sw-panel);
+  color: var(--mat-sys-on-surface);
+  box-shadow: 0 16px 48px var(--sw-shadow-strong);
+}
+
+.dashboard-shell__mobile-navigation[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-shell__mobile-navigation::backdrop {
+  background: color-mix(in srgb, var(--mat-sys-scrim, black) 52%, transparent);
+}
+
+.dashboard-shell__drawer-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: max(8px, env(safe-area-inset-top)) 8px;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.dashboard-shell__drawer-header h2 {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+  font-weight: 650;
+}
+
+.dashboard-shell__drawer-nav {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 16px max(16px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+.dashboard-shell__drawer-group + .dashboard-shell__drawer-group {
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.dashboard-shell__drawer-group h3 {
+  margin: 0 0 4px;
+  padding-inline: 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+}
+
+.dashboard-shell__drawer-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-shell__drawer-link {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-large);
+  text-decoration: none;
+}
+
+.dashboard-shell__drawer-link .mat-icon {
+  flex: none;
+}
+
+.dashboard-shell__drawer-link--featured {
+  min-block-size: 56px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font-weight: 650;
+}
+
+.dashboard-shell__drawer-arrow {
+  margin-inline-start: auto;
+}
+
+.dashboard-shell__drawer-link:not(.dashboard-shell__drawer-link--featured, .dashboard-shell__drawer-link--active):hover {
+  background: var(--mat-sys-surface-container-high);
+}
+
+.dashboard-shell__drawer-link--active {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+}
+
+@media (max-width: 60rem) {
+  .dashboard-shell__toolbar.mat-toolbar {
+    gap: 4px;
+    min-height: 64px;
     padding-inline: 12px;
   }
 
-  .dashboard-shell__nav {
-    order: 1;
-    flex-basis: 100%;
-    flex-wrap: wrap;
+  .dashboard-shell__brand {
+    margin-inline-end: auto;
   }
 
-  .dashboard-shell__brand-text {
+  .dashboard-shell__toolbar .dashboard-shell__nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dashboard-shell__nav {
     display: none;
+  }
+
+  .dashboard-shell__menu-panel {
+    box-sizing: border-box;
+    max-inline-size: calc(100vw - 24px);
+    max-block-size: 55dvh;
+    overflow-y: auto;
   }
 
   .dashboard-shell__content {
     padding: 16px;
+  }
+}
+
+@media (max-width: 30rem) {
+  .dashboard-shell__brand-suffix {
+    display: none;
   }
 }

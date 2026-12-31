@@ -1,0 +1,257 @@
+<main class="review-page">
+  <header class="review-header">
+    <a class="review-back" routerLink="/invoices" [queryParams]="{ tab: 'for-review' }">Back to For Review</a>
+    <div class="review-heading">
+      <div>
+        <h1>Review invoice @if (draftQuery.data(); as draft) { #{{ draft.numberId }} }</h1>
+        @if (draftQuery.data()?.sourceSite; as site) {
+          <p>Uploaded from {{ site.name }}</p>
+        }
+      </div>
+      @if (status(); as status) {
+        <span class="review-status review-status--{{ status.tone }}" role="status">{{ status.label }}</span>
+      }
+    </div>
+  </header>
+
+  @if (draftQuery.data(); as draft) {
+    <mat-button-toggle-group class="review-switcher" [value]="pane()" (change)="pane.set($event.value)"
+      aria-label="Review panel">
+      <mat-button-toggle value="document">Document</mat-button-toggle>
+      <mat-button-toggle value="details">Details</mat-button-toggle>
+    </mat-button-toggle-group>
+    <div class="review-content" [attr.data-pane]="pane()">
+      <app-invoice-draft-pdf class="review-document" [invoiceId]="draft.id" [fileName]="draft.fileName" />
+
+      <form class="review-form" [formGroup]="form" (ngSubmit)="approve()" [attr.aria-busy]="saving()">
+        <fieldset class="review-form-body" [disabled]="saving() || conflict()">
+          <legend class="review-sr-only">Invoice details</legend>
+          @if (extracting()) {
+            <p class="review-note" role="status">You can enter details now. Approval ends background updates for this invoice.</p>
+          } @else if (draft.extractionStatus === 'failed') {
+            <p class="review-note">Extraction failed. Enter the details from the original document.</p>
+          }
+
+          <section class="review-section">
+            <h2>Invoice details</h2>
+            <div class="review-fields">
+              <label>Invoice number <span aria-hidden="true">*</span>
+                <input formControlName="invoiceNumber" maxlength="100" required />
+              </label>
+              <label>Invoice date <span aria-hidden="true">*</span>
+                <input type="date" formControlName="date" required />
+              </label>
+              <label>Tax event date
+                <input type="date" formControlName="taxEventDate" />
+              </label>
+              <label>Currency
+                <input formControlName="currency" maxlength="3" autocapitalize="characters" />
+              </label>
+            </div>
+          </section>
+
+          <section class="review-section">
+            <h2>Parties</h2>
+            <div class="review-supplier-actions">
+              <label class="review-supplier">Registered supplier <span aria-hidden="true">*</span>
+                <input [formControl]="supplierSearch" [matAutocomplete]="suppliers" autocomplete="off"
+                  placeholder="Search by name, EIK or EGN" aria-required="true"
+                  [attr.aria-invalid]="form.controls.supplierId.touched && form.controls.supplierId.invalid" />
+              </label>
+              @if (canAddSupplier()) {
+                <button mat-stroked-button type="button" (click)="addSupplier()">Add supplier</button>
+              }
+            </div>
+            <mat-autocomplete #suppliers="matAutocomplete" [displayWith]="displaySupplier"
+              (optionSelected)="selectSupplier($event.option.value)">
+              @for (supplier of supplierResults().people; track supplier.id) {
+                <mat-option [value]="supplier">
+                  {{ supplier.displayName }}@if (supplier.eik) { · {{ supplier.eik }} }
+                </mat-option>
+              } @empty {
+                @if (supplierSearch.value && !form.controls.supplierId.value) {
+                  <mat-option disabled class="sw-picker-message">
+                    @if (supplierResults().pending) { Searching… }
+                    @else if (supplierResults().error) { Supplier search is unavailable. Try again. }
+                    @else { No matching suppliers }
+                  </mat-option>
+                }
+              }
+            </mat-autocomplete>
+            @if (exactSupplierQuery.isError()) {
+              <div class="review-supplier-actions">
+                <p class="review-note" role="status">The exact EIK lookup failed. You can still search the registry.</p>
+                <button mat-button type="button" [disabled]="exactSupplierQuery.isFetching()"
+                  (click)="exactSupplierQuery.refetch()">Retry EIK lookup</button>
+              </div>
+            } @else if (exactSuppliers().length > 1 && !form.controls.supplierId.value) {
+              <p class="review-note" role="status">Several registry records share this EIK. Choose the supplier.</p>
+            }
+            @if (form.controls.supplierId.touched && form.controls.supplierId.invalid) {
+              <p class="review-field-error">Select a supplier from the registry.</p>
+            }
+
+            @for (party of parties; track party.key) {
+              <fieldset class="review-party" [formGroupName]="party.key">
+                <legend>{{ party.title }}</legend>
+                <div class="review-fields">
+                  @for (field of partyFields; track field.key) {
+                    <label [class.review-field-wide]="field.key === 'address'">
+                      {{ field.label }}
+                      @if (party.key === 'supplier' && field.key !== 'vatNumber') {
+                        <span aria-hidden="true">*</span>
+                      }
+                      @if (field.key === 'address') {
+                        <textarea rows="2" [formControlName]="field.key" [attr.maxlength]="field.maxLength"
+                          [required]="party.key === 'supplier'"></textarea>
+                      } @else {
+                        <input [formControlName]="field.key" [attr.maxlength]="field.maxLength"
+                          [required]="party.key === 'supplier' && field.key !== 'vatNumber'"
+                          [attr.aria-invalid]="party.key === 'supplier' && field.key === 'eik' && supplierEikMissing
+                            ? 'true' : null"
+                          [attr.aria-describedby]="party.key === 'supplier' && field.key === 'eik' && supplierEikMissing
+                            ? 'supplier-document-eik-error' : null" />
+                      }
+                      @if (party.key === 'supplier' && field.key === 'eik' && supplierEikMissing) {
+                        <span id="supplier-document-eik-error" class="review-field-error">
+                          The supplier tax identifier from the document is required for approval.
+                        </span>
+                      }
+                    </label>
+                  }
+                  @if (party.key === 'supplier' && availableSupplierEik(); as eik) {
+                    <div class="review-field-wide">
+                      <p class="review-note">Registry EIK: {{ eik }}. Use it only after confirming it appears on the PDF.</p>
+                      <button mat-stroked-button type="button" (click)="useSelectedSupplierEik()">
+                        Use EIK from selected supplier
+                      </button>
+                    </div>
+                  }
+                </div>
+              </fieldset>
+            }
+          </section>
+
+          <section class="review-section">
+            <h2>Amounts</h2>
+            <div class="review-fields">
+              <label>Taxable amount <span aria-hidden="true">*</span>
+                <input inputmode="decimal" maxlength="19" formControlName="totalValueExcludingVat" required />
+              </label>
+              <label>VAT rate (%)
+                <input inputmode="decimal" maxlength="6" formControlName="vatRate"
+                  aria-describedby="invoice-vat-rate-hint" />
+                <span class="review-hint" id="invoice-vat-rate-hint">Leave blank for a missing or mixed rate.</span>
+              </label>
+              <label>VAT amount <span aria-hidden="true">*</span>
+                <input inputmode="decimal" maxlength="19" formControlName="vat" required />
+              </label>
+              <label>Total including VAT <span aria-hidden="true">*</span>
+                <input inputmode="decimal" maxlength="19" formControlName="totalValueIncludingVat" required />
+              </label>
+            </div>
+            @if (needsConfirmation()) {
+              <div class="review-amount-warning">
+                <p id="invoice-amount-warning" role="status">
+                  @if (differences().vat && differences().total) {
+                    VAT differs from the rate calculation, and the total differs from the taxable amount plus VAT.
+                  } @else if (differences().vat) {
+                    VAT differs from the rate calculation.
+                  } @else if (differences().total) {
+                    The total differs from the taxable amount plus VAT.
+                  } @else {
+                    The entered amounts differ from the calculated amounts.
+                  }
+                </p>
+                <label class="review-confirmation">
+                  <input type="checkbox" formControlName="confirmAmountMismatch"
+                    aria-describedby="invoice-amount-warning" />
+                  <span>I confirm these amounts match the original document.</span>
+                </label>
+              </div>
+            }
+          </section>
+
+          <section class="review-section">
+            <h2>Payment</h2>
+            <div class="review-fields">
+              <label>Payment term <span aria-hidden="true">*</span>
+                <input type="date" formControlName="paymentTerm" required />
+              </label>
+              <label>Payment method <span aria-hidden="true">*</span>
+                <input formControlName="paymentMethod" maxlength="100" required />
+              </label>
+              <label>Payment date <input type="date" formControlName="paymentDate" /></label>
+              <label>Payment time <input type="time" formControlName="paymentTime" /></label>
+              <label class="review-field-wide">IBAN <input formControlName="iban" maxlength="34" /></label>
+            </div>
+          </section>
+
+          <section class="review-section">
+            <div class="review-section-header">
+              <h2>Product lines</h2>
+              <button mat-stroked-button type="button" (click)="addLine()">Add line</button>
+            </div>
+            <div formArrayName="lines">
+              @for (line of form.controls.lines.controls; track line; let index = $index) {
+                <fieldset class="review-line" [formGroupName]="index">
+                  <legend>Line {{ index + 1 }}</legend>
+                  <div class="review-fields">
+                    @for (field of lineFields; track field.key) {
+                      <label [class.review-field-wide]="field.key === 'description'">
+                        {{ field.label }}
+                        @if (field.type === 'number') {
+                          <input type="number" [formControlName]="field.key" [attr.step]="field.step" />
+                        } @else {
+                          <input [formControlName]="field.key" [attr.maxlength]="field.maxLength" />
+                        }
+                      </label>
+                    }
+                    <label>Discount type
+                      <select formControlName="discountKind">
+                        <option value="">None</option>
+                        <option value="percent">Percent</option>
+                        <option value="amount">Amount</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button mat-button type="button" (click)="removeLine(index)"
+                    [attr.aria-label]="'Remove product line ' + (index + 1)">Remove line</button>
+                </fieldset>
+              } @empty {
+                <p class="review-hint">Add the product lines shown on the invoice.</p>
+              }
+            </div>
+          </section>
+        </fieldset>
+
+        <footer class="review-actions">
+          @if (submitError(); as message) {
+            <div class="review-errors" role="alert">
+              <p>{{ message }}</p>
+              @if (fieldErrors().length) {
+                <ul>
+                  @for (error of fieldErrors(); track $index) {
+                    <li><strong>{{ reviewFieldLabel(error.field) }}</strong> {{ error.message }}</li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+          @if (conflict()) {
+            <a mat-stroked-button routerLink="/invoices" [queryParams]="{ invoice: invoiceId }">View invoice</a>
+          } @else {
+            <button mat-flat-button type="submit" [disabled]="saving()">
+              {{ saving() ? 'Approving…' : 'Approve invoice' }}
+            </button>
+          }
+        </footer>
+      </form>
+    </div>
+  } @else if (draftQuery.isPending()) {
+    <p class="review-note" role="status">Loading invoice draft…</p>
+  } @else {
+    <p role="alert">{{ loadError() }}</p>
+    <button mat-stroked-button type="button" (click)="draftQuery.refetch()">Retry</button>
+  }
+</main>

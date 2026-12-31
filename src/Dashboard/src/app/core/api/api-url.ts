@@ -10,6 +10,10 @@ export function resolveApiBaseUrl(): string {
     return 'http://localhost:5293';
   }
 
+  if (window.location.hostname === '192.168.100.213') {
+    return 'http://192.168.100.213:5293';
+  }
+
   return `${window.location.protocol}//api.${window.location.hostname}`;
 }
 

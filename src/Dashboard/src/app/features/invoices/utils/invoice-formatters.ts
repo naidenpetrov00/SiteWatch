@@ -1,3 +1,5 @@
+import { toInvoiceLocalCalendarDate } from './invoice-document-dates';
+
 export function formatInvoiceTextValue(value: string | null | undefined): string {
   if (value === null || value === undefined) {
     return '—';
@@ -6,6 +8,12 @@ export function formatInvoiceTextValue(value: string | null | undefined): string
   const trimmedValue = value.trim();
 
   return trimmedValue.length > 0 ? trimmedValue : '—';
+}
+
+export function formatInvoiceDocumentDateValue(value: unknown): string {
+  if (typeof value !== 'string' || value === '') return formatInvoiceDateValue(value);
+
+  return toInvoiceLocalCalendarDate(value)?.toLocaleDateString() ?? value;
 }
 
 export function formatInvoiceDateValue(value: unknown): string {

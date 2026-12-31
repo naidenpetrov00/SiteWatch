@@ -7,6 +7,7 @@ namespace Domain.Entities;
 public sealed class Invoice : BaseAuditableEntity, IHasNumberId
 {
     private readonly HashSet<SitePayment> _sitePayments = [];
+    private readonly List<InvoiceLine> _lines = [];
 
     private Invoice()
     {
@@ -18,11 +19,26 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public Site? SubmittedFromSite { get; private set; }
     public int NumberId { get; private set; }
     public InvoiceStatus Status { get; private set; }
+    public InvoiceExtractionStatus ExtractionStatus { get; private set; }
+    public int ExtractionAttempts { get; private set; }
+    public DateTimeOffset? ExtractionNextAttemptAt { get; private set; }
+    public Guid? ExtractionLeaseId { get; private set; }
+    public DateTimeOffset? ExtractionLeaseExpiresAt { get; private set; }
     public bool IsComplete => Status == InvoiceStatus.Complete;
+    public bool HasReviewedDocument => IsComplete && SupplierName is not null;
     public string? InvoiceNumber { get; private set; }
     public DateTimeOffset? Date { get; private set; }
     public string? TaxIdentifier { get; private set; }
     public string? Address { get; private set; }
+    public string? SupplierName { get; private set; }
+    public string? SupplierVatNumber { get; private set; }
+    public string? RecipientName { get; private set; }
+    public string? RecipientAddress { get; private set; }
+    public string? RecipientEik { get; private set; }
+    public string? RecipientVatNumber { get; private set; }
+    public DateTimeOffset? TaxEventDate { get; private set; }
+    public string? Currency { get; private set; }
+    public string? Iban { get; private set; }
     public string? Email { get; private set; }
     public string? PhoneNumber { get; private set; }
     public string? ContactPerson { get; private set; }
@@ -35,6 +51,125 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
     public DateTimeOffset? PaymentTime { get; private set; }
     public string? PaymentMethod { get; private set; }
     public IReadOnlyCollection<SitePayment> SitePayments => _sitePayments;
+    public IReadOnlyCollection<InvoiceLine> Lines => _lines;
+
+    public static Invoice CreateDraft(Guid id, Site? submittedFromSite = null, bool requestExtraction = false) => new()
+    {
+        Id = Guard.Against.Default(id),
+        Created = DateTimeOffset.UtcNow,
+        SubmittedFromSiteId = submittedFromSite?.Id,
+        SubmittedFromSite = submittedFromSite,
+        Status = InvoiceStatus.PendingReview,
+        ExtractionStatus = requestExtraction ? InvoiceExtractionStatus.Pending : InvoiceExtractionStatus.NotRequested
+    };
+
+    public void ApplyDraftExtraction(InvoiceDraftData data)
+    {
+        if (Status != InvoiceStatus.PendingReview)
+        {
+            throw new InvalidOperationException("Extraction can only update an invoice awaiting review.");
+        }
+
+        ApplyDraftData(data);
+    }
+
+    public void ApproveDraft(
+        InvoiceDraftData data,
+        Person supplier,
+        string? email,
+        string? phoneNumber,
+        string contactPerson,
+        DateTimeOffset? paymentDate,
+        DateTimeOffset? paymentTime)
+    {
+        if (Status != InvoiceStatus.PendingReview)
+        {
+            throw new InvalidOperationException("Only a draft awaiting review can be approved.");
+        }
+
+        if (data is not
+            {
+                Supplier: { Eik: { } eik, Address: { } address, Name: not null },
+                InvoiceNumber: { } invoiceNumber,
+                Date: { } date,
+                PaymentTerm: { } paymentTerm,
+                TotalValueExcludingVat: { } net,
+                Vat: { } vat,
+                TotalValueIncludingVat: { } total,
+                PaymentMethod: { } paymentMethod
+            })
+        {
+            throw new ArgumentException("Approval requires the completed invoice values.", nameof(data));
+        }
+
+        ApplyDraftData(data);
+        SetStructuredData(supplier.Id, supplier, invoiceNumber, date, eik, address, email, phoneNumber,
+            contactPerson, paymentTerm, net, data.VatRate, vat, total, paymentMethod, paymentDate, paymentTime);
+
+        if (ExtractionStatus is InvoiceExtractionStatus.Pending or InvoiceExtractionStatus.Processing)
+        {
+            ExtractionStatus = InvoiceExtractionStatus.NotRequested;
+        }
+
+        ExtractionNextAttemptAt = null;
+        ExtractionLeaseId = null;
+        ExtractionLeaseExpiresAt = null;
+    }
+
+    public bool MatchesApproval(
+        InvoiceDraftData data, Guid supplierId, DateTimeOffset? paymentDate, DateTimeOffset? paymentTime)
+    {
+        if (!HasReviewedDocument || SupplierId != supplierId || PaymentDate != paymentDate || PaymentTime != paymentTime)
+        {
+            return false;
+        }
+
+        var storedDetails = new InvoiceDraftData(
+            new InvoiceDraftPartyData(SupplierName, Address, TaxIdentifier, SupplierVatNumber),
+            new InvoiceDraftPartyData(RecipientName, RecipientAddress, RecipientEik, RecipientVatNumber),
+            InvoiceNumber, Date, TaxEventDate, PaymentTerm, Currency, TotalValueExcludingVat, VatRate, Vat,
+            TotalValueIncludingVat, PaymentMethod, Iban, data.Lines);
+
+        return storedDetails == data
+            && _lines.OrderBy(line => line.Position).Select(line => line.ToDraftData()).SequenceEqual(data.Lines);
+    }
+
+    private void ApplyDraftData(InvoiceDraftData data)
+    {
+        SupplierName = data.Supplier.Name;
+        Address = data.Supplier.Address;
+        TaxIdentifier = data.Supplier.Eik;
+        SupplierVatNumber = data.Supplier.VatNumber;
+        RecipientName = data.Recipient.Name;
+        RecipientAddress = data.Recipient.Address;
+        RecipientEik = data.Recipient.Eik;
+        RecipientVatNumber = data.Recipient.VatNumber;
+        InvoiceNumber = data.InvoiceNumber;
+        Date = data.Date;
+        TaxEventDate = data.TaxEventDate;
+        PaymentTerm = data.PaymentTerm;
+        Currency = data.Currency;
+        TotalValueExcludingVat = data.TotalValueExcludingVat;
+        VatRate = data.VatRate;
+        Vat = data.Vat;
+        TotalValueIncludingVat = data.TotalValueIncludingVat;
+        PaymentMethod = data.PaymentMethod;
+        Iban = data.Iban;
+
+        _lines.RemoveAll(line => line.Position > data.Lines.Count);
+        var existingLines = _lines.ToDictionary(line => line.Position);
+        for (var index = 0; index < data.Lines.Count; index++)
+        {
+            var position = index + 1;
+            if (!existingLines.TryGetValue(position, out var line))
+            {
+                line = new InvoiceLine(Id, position);
+                _lines.Add(line);
+            }
+
+            line.SetDetails(data.Lines[index]);
+        }
+    }
 
     public static Invoice Create(
         Guid supplierId,
@@ -109,7 +244,7 @@ public sealed class Invoice : BaseAuditableEntity, IHasNumberId
         string contactPerson,
         DateTimeOffset paymentTerm,
         decimal totalValueExcludingVat,
-        decimal vatRate,
+        decimal? vatRate,
         decimal vat,
         decimal totalValueIncludingVat,
         string paymentMethod,

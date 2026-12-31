@@ -36,6 +36,12 @@ export type AddPersonVatCountryCodeOption = 'BG';
 export type AddPersonPhoneCountryCodeOption = '359' | '1' | '44' | '49';
 export type AddPersonWizardTabId = 'primary-info' | 'addresses' | 'contacts' | 'bank-accounts';
 
+export interface AddPersonSupplierData {
+  name: string;
+  eik: string;
+  address: string;
+}
+
 export interface AddPersonAddressFormControls {
   country: FormControl<string>;
   municipalityId: FormControl<string>;

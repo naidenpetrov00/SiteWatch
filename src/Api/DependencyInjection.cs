@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Api.Services;
 using Application.Cameras.Streaming;
@@ -10,6 +11,7 @@ using Ardalis.GuardClauses;
 using Domain.SeedWork.Enums;
 using Infrastructure.Cameras.Streaming;
 using Infrastructure.Insurance;
+using Infrastructure.Invoices.Extraction;
 using Infrastructure.SeedWork.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -34,6 +36,8 @@ public static class DependencyInjection
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsuranceCoverage>(allowIntegerValues: false));
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsuranceRequestStatus>(allowIntegerValues: false));
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InsurancePolicyState>(allowIntegerValues: false));
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<InvoiceExtractionStatus>(
+                JsonNamingPolicy.CamelCase, allowIntegerValues: false));
         });
         builder.Services.AddHealthChecks();
 
@@ -86,6 +90,15 @@ public static class DependencyInjection
             .RedactLoggedHeaders(["Authorization"]);
         builder.Services.AddHostedService<RetailerPriceCollectionHostedService>();
         builder.Services.AddHostedService<InsuranceDocumentCleanupWorker>();
+        var extractionSetting = Environment.GetEnvironmentVariable("InvoiceExtraction__Enabled")
+            ?? configuration["InvoiceExtraction:Enabled"];
+        var extractionEnabled = bool.TryParse(extractionSetting, out var enabled) && enabled;
+        builder.Services.AddSingleton(new InvoiceExtractionOptions(
+            extractionEnabled, Environment.GetEnvironmentVariable("OPENAI_API_KEY")));
+        builder.Services.AddHttpClient<OpenAiInvoiceExtractor>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders(["Authorization"]);
+        builder.Services.AddHostedService<InvoiceExtractionWorker>();
         builder.Services.AddSingleton<
             IInvoiceFileAccessTicketService,
             InvoiceFileAccessTicketService>();
@@ -109,6 +122,7 @@ public static class DependencyInjection
                         .AllowAnyOrigin()
                         .AllowAnyHeader()
                         .AllowAnyMethod()
+                        .WithExposedHeaders("Content-Disposition")
                         .SetPreflightMaxAge(TimeSpan.FromHours(1));
                 }
             );
@@ -131,6 +145,7 @@ public static class DependencyInjection
                         .WithOrigins(allowedOrigins)
                         .AllowAnyHeader()
                         .AllowAnyMethod()
+                        .WithExposedHeaders("Content-Disposition")
                         .SetPreflightMaxAge(TimeSpan.FromHours(1))
                 );
             }
